@@ -338,7 +338,7 @@
     var statusText, btnText, showBtn = true;
     if (view.canApply) {
       statusText = view.isFull ? ('대기 ' + view.waitCount + '명') : (view.cap > 0 ? ('잔여 ' + view.remaining + '석') : '접수 중');
-      btnText = inForm ? (view.isFull ? '대기 등록' : '제출하기') : (view.isFull ? '대기 신청' : '신청하기');
+      btnText = view.isFull ? '대기 신청' : '신청';
     } else {
       statusText = applyTabLabel(edu, view);
       showBtn = false;
@@ -961,8 +961,8 @@
     var h = '';
     h += '<div class="form-title">' + (waitMode ? '대기 신청서 작성' : '신청서 작성') + '</div>';
     h += '<p class="form-sub">' + (waitMode
-      ? '정원이 마감되어 지금 제출하시면 대기자로 등록됩니다. 별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요.'
-      : '별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요. 제출하시면 이 휴대폰에 신청 내역이 저장됩니다.') + '</p>';
+      ? '정원이 마감되어 지금 신청하시면 대기자로 등록됩니다. 별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요.'
+      : '별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요. 신청하시면 이 휴대폰에 신청 내역이 저장됩니다.') + '</p>';
     if (waitMode) {
       h += '<div class="notice notice--amber" style="margin-bottom:16px"><b>현재 정원이 마감되어 대기자 ' + (view.waitCount + 1) + '번으로 등록됩니다.</b> 지금은 참가비를 입금하지 마시고 대기자 확정 연락을 받으신 뒤 입금해 주세요.</div>';
     }
@@ -1007,8 +1007,8 @@
     }
 
     h += '<div class="form-actions">' +
-      '<button type="submit" class="btn btn--lg" id="submitBtn">' + (waitMode ? '대기 신청서 제출하기' : '신청서 제출하기') + '</button>' +
-      '<p class="field-hint" style="text-align:center">제출하시면 이 휴대폰에 신청 내역이 저장되고, 확인·취소는 상단 [조회·취소]에서 하실 수 있습니다.</p>' +
+      '<button type="submit" class="btn btn--lg" id="submitBtn">' + (waitMode ? '대기 신청' : '신청') + '</button>' +
+      '<p class="field-hint" style="text-align:center">신청하시면 이 휴대폰에 신청 내역이 저장되고, 확인·취소는 상단 [조회·취소]에서 하실 수 있습니다.</p>' +
     '</div>';
     h += '</form>';
     return h;
@@ -1249,15 +1249,15 @@
     if (parseInt(ordRaw, 10) > parseInt(birthRaw, 10)) {
       warnings.push({
         title: '법납과 세납을 확인해 주세요',
-        body: '<p>입력하신 <b>법납 ' + esc(ordRaw) + '년</b>이(가) <b>세납 ' + esc(birthRaw) + '년</b>보다 많습니다.</p><p>보통 세납(연세)이 법납(수계 후 햇수)보다 많거나 같습니다. 입력하신 내용이 맞으면 그대로 제출해 주세요.</p>',
-        okLabel: '그대로 제출', focus: 'f_ord'
+        body: '<p>입력하신 <b>법납 ' + esc(ordRaw) + '년</b>이(가) <b>세납 ' + esc(birthRaw) + '년</b>보다 많습니다.</p><p>보통 세납(연세)이 법납(수계 후 햇수)보다 많거나 같습니다. 입력하신 내용이 맞으면 그대로 신청해 주세요.</p>',
+        okLabel: '그대로 신청', focus: 'f_ord'
       });
     }
     if (!view.isFull && depositDate && depositDate > B.todayStr()) {
       warnings.push({
         title: '입금일자를 확인해 주세요',
-        body: '<p>입력하신 입금일자 <b>' + esc(depositDate) + '</b>는 오늘(' + B.todayStr() + ') 이후 날짜입니다.</p><p>입금하신 날짜가 맞으면 그대로 제출해 주세요.</p>',
-        okLabel: '그대로 제출', focus: 'f_depositDate'
+        body: '<p>입력하신 입금일자 <b>' + esc(depositDate) + '</b>는 오늘(' + B.todayStr() + ') 이후 날짜입니다.</p><p>입금하신 날짜가 맞으면 그대로 신청해 주세요.</p>',
+        okLabel: '그대로 신청', focus: 'f_depositDate'
       });
     }
 
@@ -1276,7 +1276,7 @@
     if (!edu) return;
     var view = computeView(edu);
     var btn = $('submitBtn');
-    var label = view.isFull ? '대기 신청서 제출하기' : '신청서 제출하기';
+    var label = view.isFull ? '대기 신청' : '신청';
     if (btn) { btn.disabled = true; btn.textContent = '접수 중...'; }
     B.callApi('submitApplication', payload).then(function (res) {
       if (!res.ok) {
