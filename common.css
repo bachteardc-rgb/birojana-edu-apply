@@ -951,7 +951,7 @@ button.tog:hover { filter: brightness(0.97); }
 .tbl th .sort-mark { font-size: 0.86rem; color: var(--rose); margin-left: 4px; }
 .tbl td { padding: 12px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
 .tbl tr:last-child td { border-bottom: 0; }
-.tbl td.num, .tbl th.num { text-align: right; white-space: nowrap; }
+.tbl td.num, .tbl th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbl .cell-strong { font-weight: 700; }
 .tbl .cell-sub { display: block; font-size: 0.9rem; color: var(--muted); }
 .tbl .cell-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -1072,7 +1072,7 @@ button.tog:hover { filter: brightness(0.97); }
 .pdf-sheet .report-table td { border: 1px solid #CFC7C8; padding: 6px 6px; font-size: 12.5px; line-height: 1.45; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; text-align: left; }
 .pdf-sheet .report-table tr { page-break-inside: avoid; break-inside: avoid; }
 .pdf-sheet .report-table .c-no { white-space: nowrap; }
-.pdf-sheet .report-table .c-num { text-align: right; white-space: nowrap; }
+.pdf-sheet .report-table .c-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pdf-sheet .report-table .c-strong { font-weight: 800; }
 .pdf-sheet .report-table tfoot td { background: #FCF5F6; font-weight: 700; }
 .pdf-sheet .report-empty { padding: 24px; text-align: center; color: #7C6F72; border: 1px dashed #B9B0B1; border-radius: 8px; }
@@ -1469,3 +1469,107 @@ body.has-cta-bar .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .report-toolbar__btns { gap: 4px; }
   .report-toolbar .btn { padding: 6px 9px; font-size: 15px; min-width: 0; }
 }
+
+/* ==========================================================================
+   [v2.3] 관리자 모드 모바일 하단 단일 내비게이션 — 상단 탭 숨김 + 하단 5칸(더보기 시트)
+   ========================================================================== */
+.admin-bottom-bar, .admin-more-backdrop, .admin-more-sheet { display: none; }
+
+@media (max-width: 760px) {
+  /* 모바일에서는 상단 8개 탭 바를 완전히 숨겨 메뉴를 하단 1줄로만 둔다 */
+  .admin-tabs { display: none !important; }
+  .admin-bottom-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(255, 252, 253, 0.97);
+    border-top: 1px solid var(--line);
+    backdrop-filter: saturate(140%) blur(8px);
+    -webkit-backdrop-filter: saturate(140%) blur(8px);
+    box-shadow: 0 -6px 20px rgba(31, 26, 27, 0.08);
+  }
+  .admin-bottom-bar__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 44px;
+    min-width: 0;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-bottom-bar__btn.is-active { color: #8F4A54; background: #F7E9EB; }
+  .admin-bottom-bar__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #8F4A54;
+    color: #FFFCFD;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+  }
+  /* 더보기 시트 — 하단 바 바로 위로 올라오는 화엄세계 톤 */
+  .admin-more-backdrop:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgba(31, 26, 27, 0.32);
+  }
+  .admin-more-sheet:not([hidden]) {
+    display: block;
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    z-index: 50;
+    background: #FFFCFD;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 14px;
+    box-shadow: 0 -10px 30px rgba(31, 26, 27, 0.18);
+  }
+  .admin-more-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .admin-more-sheet__title { font-weight: 800; font-size: 16px; color: var(--ink-soft); }
+  .admin-more-sheet__close {
+    min-height: 44px; padding: 6px 16px; border-radius: 999px;
+    border: 1px solid var(--line); background: #FFFFFF; color: var(--ink-soft);
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .admin-more-sheet__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .admin-more-sheet__btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 52px; padding: 10px 12px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--bg-alt); color: var(--ink);
+    font-size: 17px; font-weight: 800; white-space: nowrap; cursor: pointer;
+  }
+  .admin-more-sheet__btn.is-active { border-color: #8F4A54; color: #8F4A54; background: #F7E9EB; }
+  .admin-more-sheet__badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+    background: #8F4A54; color: #FFFCFD; font-size: 12px; font-weight: 800; line-height: 1;
+  }
+  /* 하단 바가 본문·화엄세계 링크를 가리지 않게 */
+  body.admin-staff-on .admin-main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body.admin-staff-on .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+html.contrast .admin-bottom-bar, html.contrast .admin-more-sheet { background: #FFFFFF; }
+@media print { .admin-bottom-bar, .admin-more-backdrop, .admin-more-sheet { display: none !important; } }

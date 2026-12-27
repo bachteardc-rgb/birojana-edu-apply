@@ -51,7 +51,7 @@
     ui: {
       search: '', statusFilter: 'all', sortKey: 'serial', sortDir: 'asc', openDate: null,
       eduForm: null, eduFormMode: 'edit', posterMode: 'none', qDraft: null,
-      exportNoRefund: true, reportSheetHtml: '', reportZoom: false
+      exportNoRefund: true, reportSheetHtml: '', reportZoom: false, pdfBusy: false, moreOpen: false
     }
   };
 
@@ -65,6 +65,8 @@
   function init() {
     els.adminTop = $('adminTop'); els.loginView = $('loginView'); els.staffView = $('staffView');
     els.tabs = $('tabs'); els.tabContent = $('tabContent'); els.eduSelect = $('eduSelect');
+    els.bottomBar = $('adminBottomBar');
+    els.moreBackdrop = $('adminMoreBackdrop'); els.moreSheet = $('adminMoreSheet');
 
     B.bindFontToggle();
 
@@ -75,14 +77,32 @@
     els.eduSelect.addEventListener('change', function () { switchEdu(els.eduSelect.value); });
 
     $('reportCloseBtn').addEventListener('click', closeReport);
-    $('reportPrintBtn').addEventListener('click', printReport);
+    $('reportPrintBtn').addEventListener('click', downloadReportPdf);
     $('reportSaveHtmlBtn').addEventListener('click', saveReportHtml);
 
     els.tabs.addEventListener('click', function (e) {
       var t = e.target.closest('[data-tab]');
       if (!t) return;
-      goTab(t.dataset.tab);
+      switchTab(t.dataset.tab);
     });
+    if (els.bottomBar) {
+      els.bottomBar.addEventListener('click', function (e) {
+        var m = e.target.closest('[data-more]');
+        if (m) { toggleMoreSheet(); return; }
+        var t = e.target.closest('[data-tab]');
+        if (!t) return;
+        switchTab(t.dataset.tab);
+      });
+    }
+    if (els.moreBackdrop) els.moreBackdrop.addEventListener('click', closeMoreSheet);
+    if (els.moreSheet) {
+      els.moreSheet.addEventListener('click', function (e) {
+        if (e.target.closest('[data-more-close]')) { closeMoreSheet(); return; }
+        var t = e.target.closest('[data-tab]');
+        if (!t) return;
+        switchTab(t.dataset.tab);
+      });
+    }
     els.tabContent.addEventListener('click', onTabClick);
     els.tabContent.addEventListener('input', onTabInput);
     els.tabContent.addEventListener('change', onTabChange);
@@ -116,6 +136,7 @@
   function showLogin() {
     A.user = null;
     els.adminTop.hidden = true; els.staffView.hidden = true; els.loginView.hidden = false;
+    document.body.classList.remove('admin-staff-on');
     var hint = $('loginHint');
     if (B.serverLabel() === '체험 모드') {
       hint.innerHTML = '체험 안내: <b>admin</b> / <b>temple1234</b> — 실제 사용 전에 비밀번호를 바꿔 주세요. (직원 계정 예시: staff1 / temple1234)';
@@ -189,6 +210,7 @@
         A.eduId = A.educations.length ? A.educations[0].id : null;
       }
       els.loginView.hidden = true; els.adminTop.hidden = false; els.staffView.hidden = false;
+      document.body.classList.add('admin-staff-on');
       updateChrome();
       return loadEdu();
     });
@@ -310,15 +332,54 @@
       var badge = (t.id === 'cancel' && pending > 0) ? '<span class="tab__badge">' + pending + '</span>' : '';
       return '<button type="button" class="tab' + (on ? ' is-active' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-tab="' + t.id + '">' + esc(t.label) + badge + '</button>';
     }).join('');
+
+    // 모바일 하단 고정 바 — 현황·명단·입금·대기 + 더보기(취소·문서·교육·설정 시트)
+    var moreIds = ['cancel', 'export', 'edu', 'settings'];
+    if (els.bottomBar) {
+      var bottomIds = ['dash', 'list', 'bydate', 'wait'];
+      var bHtml = bottomIds.map(function (id) {
+        var tb = tabs.filter(function (x) { return x.id === id; })[0];
+        if (!tb) return '';
+        var bon = A.tab === id;
+        return '<button type="button" class="admin-bottom-bar__btn' + (bon ? ' is-active' : '') + '" aria-current="' + (bon ? 'page' : 'false') + '" data-tab="' + id + '">' + esc(tb.label) + '</button>';
+      }).join('');
+      var moreOn = moreIds.indexOf(A.tab) !== -1;
+      bHtml += '<button type="button" class="admin-bottom-bar__btn' + (moreOn ? ' is-active' : '') + '" aria-haspopup="dialog" aria-expanded="' + (A.ui.moreOpen ? 'true' : 'false') + '" data-more="1">더보기' +
+        (pending > 0 ? '<span class="admin-bottom-bar__badge" aria-label="환불대기 ' + pending + '건">' + pending + '</span>' : '') + '</button>';
+      els.bottomBar.innerHTML = bHtml;
+    }
+    if (els.moreSheet) {
+      var mHtml = '<div class="admin-more-sheet__head"><span class="admin-more-sheet__title">더보기</span><button type="button" class="admin-more-sheet__close" data-more-close="1">닫기</button></div><div class="admin-more-sheet__grid">';
+      mHtml += moreIds.map(function (id) {
+        var mt = tabs.filter(function (x) { return x.id === id; })[0];
+        if (!mt) return '';
+        var mon = A.tab === id;
+        var mb = (id === 'cancel' && pending > 0) ? '<span class="admin-more-sheet__badge" aria-label="환불대기 ' + pending + '건">' + pending + '</span>' : '';
+        return '<button type="button" class="admin-more-sheet__btn' + (mon ? ' is-active' : '') + '" aria-current="' + (mon ? 'page' : 'false') + '" data-tab="' + id + '">' + esc(mt.label) + mb + '</button>';
+      }).join('');
+      els.moreSheet.innerHTML = mHtml + '</div>';
+    }
   }
 
-  function goTab(id) {
+  function setMoreSheet(open) {
+    A.ui.moreOpen = !!open;
+    if (els.moreBackdrop) els.moreBackdrop.hidden = !open;
+    if (els.moreSheet) els.moreSheet.hidden = !open;
+    renderTabs();
+  }
+  function closeMoreSheet() { if (A.ui.moreOpen) setMoreSheet(false); }
+  function toggleMoreSheet() { setMoreSheet(!A.ui.moreOpen); }
+
+  function switchTab(id) {
     A.tab = id;
+    A.ui.moreOpen = false;
+    if (els.moreBackdrop) els.moreBackdrop.hidden = true;
+    if (els.moreSheet) els.moreSheet.hidden = true;
     renderTabs();
     renderTab();
-    var top = els.tabs.offsetTop - 4;
-    if (window.scrollY > top) window.scrollTo(0, Math.max(0, top));
+    try { window.scrollTo(0, 0); } catch (e) { /* 무시 */ }
   }
+  function goTab(id) { switchTab(id); }
 
   function renderTab() {
     var tabs = tabsFor();
@@ -335,7 +396,6 @@
     else if (A.tab === 'edu') html = renderEdu();
     else if (A.tab === 'settings') html = renderSettings();
     els.tabContent.innerHTML = html;
-    if (A.tab === 'export') warmSheetJs();
   }
 
   function tabHead(title, desc) {
@@ -1019,21 +1079,23 @@
 
     h += '<div class="card export-card">' +
       '<div class="export-card__title">신청서 정리 내역 (PDF · HTML)</div>' +
-      '<p class="export-card__desc">PDF 저장은 A4 가로 미리보기에서 인쇄 창으로 저장하고, HTML 저장은 파일로 바로 내려받습니다.</p>' +
+      '<p class="export-card__desc">PDF 저장은 인쇄 창 없이 A4 가로 .pdf 파일로 바로 내려받습니다. 미리보기와 HTML 저장도 함께 있습니다.</p>' +
       '<ul class="export-card__list">' +
         '<li>핵심 열: 번호 · 법명 · 소속 · 숙식 · 연락처 · 입금일 · 입금자 · 금액 · 상태</li>' +
         '<li>숙식 · 통학 인원과 금액 합계</li>' +
         '<li>지금 신청 ' + A.apps.length + '건</li>' +
       '</ul>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn--lg" data-act="open-report">PDF 저장</button>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
+        '<button type="button" class="btn btn--lg" data-act="download-pdf" id="exportPdfBtn">PDF 저장</button>' +
+        '<button type="button" class="btn btn--ghost btn--lg" data-act="open-report">미리보기</button>' +
         '<button type="button" class="btn btn--ghost btn--lg" data-act="save-html">HTML 저장</button>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-act="print-report" title="PC에서 인쇄 창으로 저장할 때">인쇄(PC)</button>' +
       '</div>' +
       '</div>';
 
     h += '<div class="card export-card">' +
       '<div class="export-card__title">최종 참가 정산내역 엑셀 (.xlsx)</div>' +
-      '<p class="export-card__desc">시트 3개(정산요약 · 최종참가명단 · 환불제외목록)를 바로 내려받습니다. 취소요청·환불완료는 합계에서 빠집니다.</p>' +
+      '<p class="export-card__desc">시트 3개(정산요약 · 최종참가명단 · 환불제외목록)를 바로 내려받습니다. 금액은 천 단위 쉼표(#,##0)로 오른쪽 정렬되고, 취소요청·환불완료는 합계에서 빠집니다.</p>' +
       '<ul class="export-card__list">' +
         '<li><b>정산요약</b>: 인원 · 숙식/통학 · 납부/미확인/미납 · 금액 합계</li>' +
         '<li><b>최종참가명단</b>: 번호 · 법명 · 소속 · 숙식 · 연락처 · 입금일 · 입금자 · 금액 · 상태</li>' +
@@ -1053,35 +1115,34 @@
     return h;
   }
 
-  // ---- SheetJS 불러오기 (CDN → 실패 시 CSV 폴백)
-  var XLSX_SOURCES = [
-    'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+  // ---- ExcelJS 불러오기 (CDN → 실패 시 CSV 폴백) — 금액 서식(#,##0)·오른쪽 정렬·열 너비를 실제 엑셀 파일에 저장
+  var EXCELJS_SOURCES = [
+    'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'
   ];
-  var sheetJsPromise = null;
+  var excelJsPromise = null;
 
-  function loadSheetJs() {
-    if (window.XLSX) return Promise.resolve(true);
-    if (sheetJsPromise) return sheetJsPromise;
-    sheetJsPromise = new Promise(function (resolve) {
+  function loadExcelJs() {
+    if (window.ExcelJS) return Promise.resolve(true);
+    if (excelJsPromise) return excelJsPromise;
+    excelJsPromise = new Promise(function (resolve) {
       var i = 0;
       function tryNext() {
-        if (i >= XLSX_SOURCES.length) { sheetJsPromise = null; resolve(false); return; }
+        if (i >= EXCELJS_SOURCES.length) { excelJsPromise = null; resolve(false); return; }
         var s = document.createElement('script');
-        s.src = XLSX_SOURCES[i];
+        s.src = EXCELJS_SOURCES[i];
         i += 1;
         s.async = true;
         var done = false;
-        var timer = setTimeout(function () { if (done) return; done = true; s.remove(); tryNext(); }, 8000);
-        s.onload = function () { if (done) return; done = true; clearTimeout(timer); if (window.XLSX) resolve(true); else tryNext(); };
+        var timer = setTimeout(function () { if (done) return; done = true; s.remove(); tryNext(); }, 12000);
+        s.onload = function () { if (done) return; done = true; clearTimeout(timer); if (window.ExcelJS) resolve(true); else tryNext(); };
         s.onerror = function () { if (done) return; done = true; clearTimeout(timer); s.remove(); tryNext(); };
         document.head.appendChild(s);
       }
       tryNext();
     });
-    return sheetJsPromise;
+    return excelJsPromise;
   }
-  function warmSheetJs() { if (!window.XLSX) loadSheetJs(); }
 
   function fileBase() {
     var t = (A.edu && A.edu.title) || '교육';
@@ -1105,32 +1166,30 @@
     var qs = otherQuestions();
 
     var summary = [
-      ['비로자나 교육신청앱 — 최종 참가 정산내역'],
-      ['항목', '내용'],
-      ['교육명', edu.title + (edu.series ? ' (' + edu.series + ')' : '')],
-      ['일정', r.full],
-      ['정원', Number(edu.capacity) || 0],
-      ['최종 참가 인원', included.length + '명' + (exclude ? ' (취소요청·환불완료 제외)' : ' (취소요청 포함)')]
+      { label: '교육명', value: edu.title + (edu.series ? ' (' + edu.series + ')' : ''), note: '' },
+      { label: '일정', value: r.full, note: '' },
+      { label: '정원', value: (Number(edu.capacity) || 0) + '명', note: '' },
+      { label: '최종 참가 인원', value: included.length + '명', note: exclude ? '취소요청·환불완료 제외' : '취소요청 포함' }
     ];
     if (hasLodging()) {
-      summary.push(['숙식 (최종참가명단)', lc.stay + '명']);
-      summary.push(['당일 통학 (최종참가명단)', lc.commute + '명']);
-      if (lc.other) summary.push(['숙식 미정', lc.other + '명']);
+      summary.push({ label: '숙식 (최종참가명단)', value: lc.stay + '명', note: '' });
+      summary.push({ label: '당일 통학 (최종참가명단)', value: lc.commute + '명', note: '' });
+      if (lc.other) summary.push({ label: '숙식 미정', value: lc.other + '명', note: '' });
     }
     summary = summary.concat([
-      ['납부 건수', paid.length],
-      ['납부 금액 (원)', paidSum],
-      ['미확인 건수', unconfirmed.length],
-      ['미확인 금액 (원)', unconfSum],
-      ['미납 건수', unpaid.length],
-      ['미납 금액 (원)', unpaidSum],
-      ['취소요청(환불대기) 건수', pending.length],
-      ['취소요청(환불대기) 금액 (원)', pendingSum],
-      ['환불완료 제외 건수', refunded.length],
-      ['환불완료 제외 금액 (원)', refundedSum],
-      ['최종 정산 합계 (원)', paidSum],
-      ['대기자', activeWaits],
-      ['작성일시', B.nowStamp()]
+      { label: '납부 건수', value: paid.length, note: '건' },
+      { label: '납부 금액', value: paidSum, note: '원', money: true },
+      { label: '미확인 건수', value: unconfirmed.length, note: '건' },
+      { label: '미확인 금액', value: unconfSum, note: '원', money: true },
+      { label: '미납 건수', value: unpaid.length, note: '건' },
+      { label: '미납 금액', value: unpaidSum, note: '원', money: true },
+      { label: '취소요청(환불대기) 건수', value: pending.length, note: '건' },
+      { label: '취소요청(환불대기) 금액', value: pendingSum, note: '원', money: true },
+      { label: '환불완료 제외 건수', value: refunded.length, note: '건' },
+      { label: '환불완료 제외 금액', value: refundedSum, note: '원', money: true },
+      { label: '최종 정산 합계', value: paidSum, note: '원', money: true, strong: true },
+      { label: '대기자', value: activeWaits, note: '명' },
+      { label: '작성일시', value: B.nowStamp(), note: '' }
     ]);
 
     var finalHeader = ['번호', '법명', '소속'];
@@ -1150,7 +1209,6 @@
     if (hasLodging()) totalRow.push('숙식 ' + lc.stay + '명 · 통학 ' + lc.commute + '명');
     totalRow = totalRow.concat(['', '', '', sumFee(included), '']);
     totalRow = totalRow.concat(qs.map(function () { return ''; }));
-    finalRows.push(totalRow);
 
     var excludedHeader = ['번호', '법명', '소속', '숙식', '연락처', '입금일', '입금자', '금액', '상태', '취소사유', '환불은행', '환불계좌', '예금주', '요청일시', '환불완료일시', '처리자'];
     var excludedRows = A.cancels.slice().sort(function (a, b) { return String(a.requestedAt).localeCompare(String(b.requestedAt)); }).map(function (c) {
@@ -1159,51 +1217,147 @@
         c.refundBank || '', c.refundAccount || '', c.refundHolder || '', c.requestedAt || '', c.refundedAt || '', c.refundedBy || ''];
     });
 
-    return { summary: summary, finalHeader: finalHeader, finalRows: finalRows, excludedHeader: excludedHeader, excludedRows: excludedRows };
+    return { summary: summary, finalHeader: finalHeader, finalRows: finalRows, totalRow: totalRow, excludedHeader: excludedHeader, excludedRows: excludedRows };
   }
 
-  function xlsxColWidth(header) {
-    var map = { '번호': 6, '법명': 10, '소속': 18, '숙식': 7, '연락처': 15, '입금일': 12, '입금자': 12, '금액': 11, '상태': 11 };
-    return { wch: map[header] || 22 };
+  var XLSX_COL_W = {
+    '번호': 6, '법명': 10, '소속': 16, '숙식': 7, '연락처': 14, '입금일': 12, '입금자': 11,
+    '금액': 12, '상태': 12, '취소사유': 24, '환불은행': 12, '환불계좌': 20, '예금주': 10,
+    '요청일시': 17, '환불완료일시': 17, '처리자': 10
+  };
+  function xlsxColWidth(header) { return { width: XLSX_COL_W[header] || 20 }; }
+
+  function buildSettlementWorkbook(d) {
+    var E = window.ExcelJS;
+    var wb = new E.Workbook();
+    wb.creator = '비로자나 교육신청앱';
+    var FONT_NAME = '맑은 고딕';
+    var THIN = { style: 'thin', color: { argb: 'FFCFC7C8' } };
+    var BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+    var HEAD_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAF0F2' } };
+    var TOTAL_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFCF5F6' } };
+
+    function baseFont(bold, size) { return { name: FONT_NAME, size: size || 10, bold: !!bold }; }
+    function styleHead(ws, rowNo, count) {
+      for (var c = 1; c <= count; c++) {
+        var cell = ws.getCell(rowNo, c);
+        cell.font = baseFont(true);
+        cell.fill = HEAD_FILL;
+        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+        cell.border = BORDER;
+      }
+    }
+    function styleMoney(cell, bold) {
+      cell.font = baseFont(bold);
+      cell.numFmt = '#,##0'; // 숫자 타입 그대로, 천 단위 쉼표만 표시 서식으로
+      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    }
+    function addSheetRows(ws, headers, rows, moneyCol, totalRowNo) {
+      ws.columns = headers.map(xlsxColWidth);
+      ws.addRow(headers);
+      styleHead(ws, 1, headers.length);
+      rows.forEach(function (values) {
+        var r = ws.addRow(values.map(function (v) { return (v === undefined || v === null) ? '' : v; }));
+        var isTotal = totalRowNo && r.number === totalRowNo;
+        for (var c = 1; c <= headers.length; c++) {
+          var cell = ws.getCell(r.number, c);
+          cell.font = baseFont(isTotal);
+          cell.border = BORDER;
+          cell.alignment = { horizontal: 'left', vertical: 'middle' };
+          if (isTotal) cell.fill = TOTAL_FILL;
+          if (c === moneyCol) {
+            if (typeof cell.value === 'number') styleMoney(cell, isTotal);
+            else cell.alignment = { horizontal: 'right', vertical: 'middle' };
+          }
+        }
+      });
+    }
+
+    // 1) 정산요약 — 항목 26 · 값/금액 16 · 비고 26 으로 좁혀 금액이 항목 옆에 바로 붙는다
+    var ws1 = wb.addWorksheet('정산요약');
+    ws1.columns = [{ width: 26 }, { width: 16 }, { width: 26 }];
+    ws1.mergeCells('A1:C1');
+    var titleCell = ws1.getCell('A1');
+    titleCell.value = '비로자나 교육신청앱 — 최종 참가 정산내역';
+    titleCell.font = baseFont(true, 14);
+    titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
+    ws1.getRow(1).height = 26;
+    ws1.addRow(['항목', '값', '비고']);
+    styleHead(ws1, 2, 3);
+    d.summary.forEach(function (s, i) {
+      var rowNo = i + 3;
+      var c1 = ws1.getCell(rowNo, 1), c2 = ws1.getCell(rowNo, 2), c3 = ws1.getCell(rowNo, 3);
+      c1.value = s.label; c1.font = baseFont(s.strong); c1.alignment = { horizontal: 'left', vertical: 'middle' }; c1.border = BORDER;
+      c2.value = s.value;
+      if (s.money) styleMoney(c2, s.strong);
+      else { c2.font = baseFont(s.strong); c2.alignment = { horizontal: 'left', vertical: 'middle' }; }
+      c2.border = BORDER;
+      c3.value = s.note || ''; c3.font = baseFont(s.strong); c3.alignment = { horizontal: 'left', vertical: 'middle' }; c3.border = BORDER;
+      if (s.strong) { c1.fill = TOTAL_FILL; c2.fill = TOTAL_FILL; c3.fill = TOTAL_FILL; }
+    });
+
+    // 2) 최종참가명단 — 금액 열만 숫자 + #,##0 + 오른쪽 정렬, 합계 줄은 맨 아래 굵게
+    var ws2 = wb.addWorksheet('최종참가명단');
+    var rows2 = d.finalRows.concat([d.totalRow]);
+    addSheetRows(ws2, d.finalHeader, rows2, d.finalHeader.indexOf('금액') + 1, rows2.length + 1);
+
+    // 3) 환불제외목록
+    var ws3 = wb.addWorksheet('환불제외목록');
+    addSheetRows(ws3, d.excludedHeader, d.excludedRows, d.excludedHeader.indexOf('금액') + 1, 0);
+    ws3.getColumn(d.excludedHeader.indexOf('상태') + 1).width = 18;
+
+    return wb;
   }
 
   function downloadXlsx() {
     var status = $('xlsxStatus');
+    var btn = $('xlsxBtn');
+    if (btn) btn.disabled = true;
+    function restore() { if (btn) btn.disabled = false; }
+    function fail(msg) {
+      if (status) status.textContent = msg;
+      var cb = $('xlsxCsvBtn'); if (cb) cb.hidden = false;
+      restore();
+    }
     if (status) status.textContent = '엑셀 파일을 만드는 중입니다...';
-    loadSheetJs().then(function (ok) {
+    loadExcelJs().then(function (ok) {
       if (!ok) {
-        if (status) status.textContent = '엑셀 라이브러리를 불러오지 못했습니다. "CSV로 받기"를 눌러 주세요.';
-        var csvBtn = $('xlsxCsvBtn'); if (csvBtn) csvBtn.hidden = false;
         B.toast('엑셀 라이브러리를 불러오지 못했습니다. CSV로 받아 주세요.', true);
+        fail('엑셀 라이브러리를 불러오지 못했습니다. "CSV로 받기"를 눌러 주세요.');
         return;
       }
+      var d, wb;
       try {
-        var d = buildSettlementData();
-        var wb = XLSX.utils.book_new();
-        var ws1 = XLSX.utils.aoa_to_sheet(d.summary);
-        ws1['!cols'] = [{ wch: 26 }, { wch: 72 }];
-        var ws2 = XLSX.utils.aoa_to_sheet([d.finalHeader].concat(d.finalRows));
-        ws2['!cols'] = d.finalHeader.map(xlsxColWidth);
-        var ws3 = XLSX.utils.aoa_to_sheet([d.excludedHeader].concat(d.excludedRows));
-        ws3['!cols'] = d.excludedHeader.map(xlsxColWidth);
-        XLSX.utils.book_append_sheet(wb, ws1, '정산요약');
-        XLSX.utils.book_append_sheet(wb, ws2, '최종참가명단');
-        XLSX.utils.book_append_sheet(wb, ws3, '환불제외목록');
-        var fname = fileBase() + '_최종참가_정산내역_' + B.todayStr() + '.xlsx';
-        XLSX.writeFile(wb, fname);
-        if (status) status.textContent = fname + ' 파일을 내려받았습니다. (정산요약 · 최종참가명단 · 환불제외목록)';
-        B.toast('최종 참가 정산내역 엑셀을 내려받았습니다.');
+        d = buildSettlementData();
+        wb = buildSettlementWorkbook(d);
       } catch (e) {
-        if (status) status.textContent = '엑셀 파일을 만들지 못했습니다: ' + (e && e.message ? e.message : e) + ' — CSV로 받아 주세요.';
-        var cb = $('xlsxCsvBtn'); if (cb) cb.hidden = false;
         B.toast('엑셀 파일을 만들지 못했습니다.', true);
+        fail('엑셀 파일을 만들지 못했습니다: ' + (e && e.message ? e.message : e) + ' — CSV로 받아 주세요.');
+        return;
       }
+      wb.xlsx.writeBuffer().then(function (buf) {
+        try {
+          var fname = fileBase() + '_최종참가_정산내역_' + B.todayStr() + '.xlsx';
+          var mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+          B.downloadFile(fname, new Blob([buf], { type: mime }), mime);
+          if (status) status.textContent = fname + ' 파일을 내려받았습니다. (정산요약 · 최종참가명단 · 환불제외목록)';
+          B.toast('최종 참가 정산내역 엑셀을 내려받았습니다.');
+          restore();
+        } catch (e2) {
+          B.toast('엑셀 파일을 만들지 못했습니다.', true);
+          fail('엑셀 파일을 만들지 못했습니다: ' + (e2 && e2.message ? e2.message : e2) + ' — CSV로 받아 주세요.');
+        }
+      }, function (err) {
+        B.toast('엑셀 파일을 만들지 못했습니다.', true);
+        fail('엑셀 파일을 만들지 못했습니다: ' + (err && err.message ? err.message : err) + ' — CSV로 받아 주세요.');
+      });
     });
   }
 
   function downloadCsv() {
     var d = buildSettlementData();
     var rows = [d.finalHeader].concat(d.finalRows);
+    rows.push(d.totalRow);
     var lines = rows.map(function (row) {
       return row.map(function (c) {
         var s = String(c === null || c === undefined ? '' : c);
@@ -1337,6 +1491,170 @@
   function printReport() {
     try { window.print(); } catch (e) { B.toast('인쇄 창을 열지 못했습니다.', true); }
   }
+
+  // ---- PDF 저장: 인쇄 창 없이 원클릭 .pdf 다운로드 (html2canvas + jsPDF — 처음 누를 때만 CDN에서 불러옴)
+  var PDF_LIBS = [
+    { test: function () { return !!window.html2canvas; }, urls: ['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'] },
+    { test: function () { return !!(window.jspdf && window.jspdf.jsPDF); }, urls: ['https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'] }
+  ];
+  var pdfLibsPromise = null;
+
+  function loadOneScript(urls, test) {
+    return new Promise(function (resolve) {
+      if (test()) { resolve(true); return; }
+      var i = 0;
+      function tryNext() {
+        if (i >= urls.length) { resolve(false); return; }
+        var s = document.createElement('script');
+        s.src = urls[i]; i += 1; s.async = true;
+        var done = false;
+        var timer = setTimeout(function () { if (done) return; done = true; s.remove(); tryNext(); }, 8000);
+        s.onload = function () { if (done) return; done = true; clearTimeout(timer); if (test()) resolve(true); else tryNext(); };
+        s.onerror = function () { if (done) return; done = true; clearTimeout(timer); s.remove(); tryNext(); };
+        document.head.appendChild(s);
+      }
+      tryNext();
+    });
+  }
+
+  function loadPdfLibs() {
+    if (PDF_LIBS.every(function (x) { return x.test(); })) return Promise.resolve(true);
+    if (pdfLibsPromise) return pdfLibsPromise;
+    pdfLibsPromise = Promise.all(PDF_LIBS.map(function (x) { return loadOneScript(x.urls, x.test); })).then(function (r) {
+      var ok = r.every(Boolean);
+      if (!ok) pdfLibsPromise = null;
+      return ok;
+    });
+    return pdfLibsPromise;
+  }
+
+  function setPdfBusy(busy) {
+    var btns = document.querySelectorAll('#reportPrintBtn, #exportPdfBtn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].disabled = !!busy;
+      btns[i].textContent = busy ? 'PDF 생성 중...' : 'PDF 저장';
+    }
+  }
+
+  function sliceCanvas(src, y0, y1, scale) {
+    var sy = Math.max(0, Math.round(y0 * scale));
+    var ey = Math.min(src.height, Math.round(y1 * scale));
+    var c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = Math.max(1, ey - sy);
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(src, 0, sy, src.width, ey - sy, 0, 0, src.width, ey - sy);
+    return c;
+  }
+
+  function downloadReportPdf() {
+    if (!A.edu || A.ui.pdfBusy) return;
+    A.ui.pdfBusy = true;
+    setPdfBusy(true);
+    var sheet = null;
+    var SCALE = 2;
+    var MARGIN = 10, PAGE_W = 277, PAGE_H = 190; // A4 가로 297×210mm, 사방 10mm 여백
+
+    loadPdfLibs().then(function (ok) {
+      if (!ok) throw new Error('PDF 라이브러리를 불러오지 못했습니다. 잠시 후 다시 시도하거나 인쇄(PC)를 이용해 주세요.');
+      // 미리보기의 transform:scale 영향을 받지 않도록 별도 오프스크린 종이(1080px)를 새로 그려 캡처한다
+      sheet = document.createElement('div');
+      sheet.className = 'pdf-sheet';
+      sheet.setAttribute('aria-hidden', 'true');
+      sheet.style.cssText = 'position:fixed;left:-9999px;top:0;width:1080px;max-width:none;margin:0;border:0;border-radius:0;box-shadow:none;transform:none;background:#fff;z-index:-1;';
+      sheet.innerHTML = buildReportSheetHtml();
+      document.body.appendChild(sheet);
+      var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+      return fontsReady.then(function () {
+        return new Promise(function (resolve) { requestAnimationFrame(function () { resolve(); }); });
+      }).then(function () {
+        return window.html2canvas(sheet, { backgroundColor: '#ffffff', scale: SCALE, logging: false, useCORS: true, windowWidth: 1080, scrollX: 0, scrollY: 0 });
+      });
+    }).then(function (canvas) {
+      var pxPerMm = canvas.width / PAGE_W;
+      var maxH = (PAGE_H * pxPerMm) / SCALE; // 한 장에 담기는 종이 높이(css px)
+      var sheetRect = sheet.getBoundingClientRect();
+      function bandOf(el) {
+        var r = el.getBoundingClientRect();
+        return { top: r.top - sheetRect.top, bottom: r.bottom - sheetRect.top };
+      }
+      var head = null;
+      var bands = [];
+      var table = sheet.querySelector('.report-table');
+      if (table) {
+        var thead = table.querySelector('thead');
+        if (thead) head = bandOf(thead);
+        var trs = table.querySelectorAll('tbody tr, tfoot tr');
+        for (var i = 0; i < trs.length; i++) {
+          var b = bandOf(trs[i]);
+          b.foot = trs[i].parentNode.tagName === 'TFOOT';
+          bands.push(b);
+        }
+      }
+      var totalH = Math.ceil(sheetRect.height);
+
+      // 행(tr) 경계에서만 쪽을 나눈다 — 행 중간이 찢기지 않게. 둘째 쪽부터는 표 머리글을 다시 얹는다.
+      var pages = [];
+      if (!bands.length) {
+        pages.push({ top: 0, bottom: totalH, head: false });
+      } else {
+        var headH = head ? (head.bottom - head.top) : 0;
+        var k = 0;
+        var first = true;
+        while (k < bands.length) {
+          var pageTop = first ? 0 : bands[k].top;
+          var avail = maxH - (first ? 0 : headH);
+          var pageEnd = null;
+          var j = k;
+          while (j < bands.length) {
+            if (bands[j].bottom - pageTop > avail) {
+              if (j === k) { pageEnd = bands[j].bottom; j++; }
+              break;
+            }
+            pageEnd = bands[j].bottom;
+            j++;
+          }
+          // 합계 줄(tfoot)만 다음 쪽으로 떨어지지 않게, 직전 행을 함께 넘긴다
+          if (j < bands.length && bands[j].foot && j - 1 > k) { j -= 1; pageEnd = bands[j - 1].bottom; }
+          pages.push({ top: pageTop, bottom: pageEnd, head: !first });
+          k = j;
+          first = false;
+        }
+      }
+
+      var JsPDF = window.jspdf.jsPDF;
+      var pdf = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+      for (var p = 0; p < pages.length; p++) {
+        if (p > 0) pdf.addPage('a4', 'landscape');
+        var bodyC = sliceCanvas(canvas, pages[p].top, pages[p].bottom, SCALE);
+        var pageC = bodyC;
+        if (pages[p].head && head) {
+          var headC = sliceCanvas(canvas, head.top, head.bottom, SCALE);
+          pageC = document.createElement('canvas');
+          pageC.width = canvas.width;
+          pageC.height = headC.height + bodyC.height;
+          var ctx = pageC.getContext('2d');
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, pageC.width, pageC.height);
+          ctx.drawImage(headC, 0, 0);
+          ctx.drawImage(bodyC, 0, headC.height);
+        }
+        var drawW = PAGE_W, drawH = pageC.height / pxPerMm;
+        if (drawH > PAGE_H) { drawW = PAGE_W * (PAGE_H / drawH); drawH = PAGE_H; }
+        pdf.addImage(pageC, 'PNG', MARGIN + (PAGE_W - drawW) / 2, MARGIN, drawW, drawH);
+      }
+      var fname = fileBase() + '_신청서정리내역_' + B.todayStr() + '.pdf';
+      pdf.save(fname);
+      B.toast('PDF 파일을 저장했습니다.');
+    }).catch(function (err) {
+      B.toast((err && err.message) ? err.message : 'PDF 파일을 만들지 못했습니다.', true);
+    }).then(function () {
+      if (sheet && sheet.parentNode) sheet.parentNode.removeChild(sheet);
+      A.ui.pdfBusy = false;
+      setPdfBusy(false);
+    });
+  }
   function saveReportHtml() {
     if (!A.edu) return;
     A.ui.reportSheetHtml = buildReportSheetHtml();
@@ -1350,7 +1668,7 @@
       '.report-table{width:100%;border-collapse:collapse;table-layout:fixed}.report-table thead{display:table-header-group}' +
       '.report-table th{border:1px solid #B9B0B1;background:#FAF0F2;padding:6px 6px;font-size:12.5px;text-align:left;white-space:normal;word-break:keep-all}' +
       '.report-table td{border:1px solid #CFC7C8;padding:6px 6px;font-size:12.5px;line-height:1.45;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all}' +
-      '.report-table tr{page-break-inside:avoid;break-inside:avoid}.report-table .c-no{white-space:nowrap}.report-table .c-num{text-align:right;white-space:nowrap}.report-table .c-strong{font-weight:800}.report-table tfoot td{background:#FCF5F6;font-weight:700}' +
+      '.report-table tr{page-break-inside:avoid;break-inside:avoid}.report-table .c-no{white-space:nowrap}.report-table .c-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.report-table .c-strong{font-weight:800}.report-table tfoot td{background:#FCF5F6;font-weight:700}' +
       '.report-empty{padding:24px;text-align:center;color:#7C6F72;border:1px dashed #B9B0B1;border-radius:8px}' +
       '@page{size:A4 landscape;margin:10mm}' +
       '@media print{body{background:#fff}.report-toolbar{display:none}.report-sheet{width:auto;max-width:none;margin:0;padding:0;border:0;border-radius:0}.report-sheet h1{font-size:17pt}.r-sub{font-size:10pt;margin-bottom:8pt}.r-summary-line{font-size:9pt;padding:3pt 6pt;margin-bottom:8pt}.report-table th{font-size:8pt;padding:3pt 4pt}.report-table td{font-size:8.5pt;padding:3pt 4pt;line-height:1.42}}';
@@ -1928,6 +2246,8 @@
     else if (act === 'save-wait-memo') { var wm = waitByKey(el.dataset.no); if (wm) saveWaitMemo(wm.waitNo, el.dataset.no); }
     else if (act === 'refund-done') { var cr = cancelByKey(el.dataset.no); if (cr) confirmRefund(cr.cancelNo); }
     else if (act === 'open-report') { openReport(); }
+    else if (act === 'download-pdf') { downloadReportPdf(); }
+    else if (act === 'print-report') { openReport(); setTimeout(printReport, 250); }
     else if (act === 'save-html') { saveReportHtml(); }
     else if (act === 'download-xlsx') { downloadXlsx(); }
     else if (act === 'download-csv') { downloadCsv(); }

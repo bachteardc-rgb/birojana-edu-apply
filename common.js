@@ -25,8 +25,7 @@
   function comma(n) {
     var v = Math.round(Number(n) || 0);
     var neg = v < 0;
-    var s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    return (neg ? '-' : '') + s;
+    return (neg ? '-' : '') + Math.abs(v).toLocaleString('ko-KR');
   }
   function won(n) { return comma(n) + '원'; }
   function feeText(n) {
