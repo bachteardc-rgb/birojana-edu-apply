@@ -68,6 +68,7 @@
     els.detail.addEventListener('click', onDetailClick);
     els.detail.addEventListener('input', onDetailInput);
     els.detail.addEventListener('change', onDetailChange);
+    els.detail.addEventListener('focusout', onDetailBlur);
     els.detail.addEventListener('submit', onDetailSubmit);
 
     window.addEventListener('popstate', function () { route(); window.scrollTo(0, 0); });
@@ -337,7 +338,11 @@
     var inForm = sec ? (sec.getBoundingClientRect().top <= line) : false;
     var statusText, btnText, showBtn = true;
     if (view.canApply) {
-      statusText = view.isFull ? ('대기 ' + view.waitCount + '명') : (view.cap > 0 ? ('잔여 ' + view.remaining + '석') : '접수 중');
+      if (view.isFull) {
+        statusText = view.waitCount > 0 ? ('정원 마감 · 대기 ' + view.waitCount + '명 접수 중') : '정원 마감 · 대기자 접수';
+      } else {
+        statusText = view.cap > 0 ? ('잔여 ' + view.remaining + '석') : '접수 중';
+      }
       btnText = view.isFull ? '대기 신청' : '신청';
     } else {
       statusText = applyTabLabel(edu, view);
@@ -478,7 +483,9 @@
     h += '</div>';
     h += B.dateCardHtml(edu, { size: 'hero' });
     if (waitMode) {
-      h += '<div class="full-banner">현재 정원이 마감되어 <b>대기자 ' + (view.waitCount + 1) + '번</b>으로 등록됩니다. (현재 대기 ' + view.waitCount + '명)</div>';
+      h += '<div class="full-banner">정원(' + view.cap + '명)이 마감되어 지금은 대기자로 접수됩니다. 지금 신청하시면 <b>대기자 ' + (view.waitCount + 1) + '번</b>으로 등록됩니다. (현재 대기 ' + view.waitCount + '명)</div>';
+    } else if (view.canApply && view.cap > 0) {
+      h += '<p class="wait-note">정원 ' + view.cap + '명 마감 후에는 대기자로 접수됩니다.</p>';
     }
     if (!hasPoster && edu.intro) h += '<p class="intro">' + esc(edu.intro) + '</p>';
     h += '</header>';
@@ -494,7 +501,9 @@
     h += '<dl class="info-grid">';
     h += infoRow('일정', '<span class="nowrap">' + esc(r.big) + '</span> <span class="nowrap">' + esc(r.yearText) + '</span> · <span class="nowrap">' + esc(r.startLine) + '</span> ~ <span class="nowrap">' + esc(r.endLine) + '</span> · ' + esc(r.nightText));
     if (edu.target) h += infoRow('대상', esc(edu.target));
-    h += infoRow('정원', '선착순 ' + view.cap + '명 (마감 시 대기자 순번 등록)');
+    h += infoRow('정원', view.isFull
+      ? ('정원(' + view.cap + '명)이 마감되어 지금은 대기자로 접수됩니다.')
+      : (view.canApply ? ('정원 ' + view.cap + '명 마감 후에는 대기자로 접수됩니다.') : ('선착순 ' + view.cap + '명 (마감 시 대기자 순번 등록)')));
     h += infoRow('참가비', '<strong>' + esc(B.feeText(edu.fee)) + '</strong>' + (Number(edu.fee) > 0 ? ' (' + esc(B.won(edu.fee)) + ')' : '') + ' <button type="button" class="link-btn" data-tab-target="sec-pay">입금 안내 보기</button>');
     if (edu.location) h += infoRow('장소', esc(edu.location));
     var contact = edu.contact || ((state.settings.orgName || '') + ' ' + (state.settings.defaultContact || '')).trim();
@@ -964,7 +973,9 @@
       ? '정원이 마감되어 지금 신청하시면 대기자로 등록됩니다. 별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요.'
       : '별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요. 신청하시면 이 휴대폰에 신청 내역이 저장됩니다.') + '</p>';
     if (waitMode) {
-      h += '<div class="notice notice--amber" style="margin-bottom:16px"><b>현재 정원이 마감되어 대기자 ' + (view.waitCount + 1) + '번으로 등록됩니다.</b> 지금은 참가비를 입금하지 마시고 대기자 확정 연락을 받으신 뒤 입금해 주세요.</div>';
+      h += '<div class="notice notice--amber" style="margin-bottom:16px"><b>정원(' + view.cap + '명)이 마감되어 지금은 대기자로 접수됩니다.</b> 지금 신청하시면 대기자 ' + (view.waitCount + 1) + '번으로 등록됩니다. 지금은 참가비를 입금하지 마시고 대기자 확정 연락을 받으신 뒤 입금해 주세요.</div>';
+    } else {
+      h += '<p class="form-wait-note">정원 ' + view.cap + '명 마감 후에는 대기자로 접수됩니다.</p>';
     }
     h += applyPayHtml(edu, view);
     h += '<form id="applyForm" novalidate autocomplete="on">';
@@ -981,8 +992,8 @@
       '<div class="field"><label for="f_temple">소속 <span class="req">필수</span></label><input class="input" id="f_temple" maxlength="60" placeholder="청련사 / ○○대학교 / ○○복지관"><p class="field-hint">재적사찰, 학교, 기관 등 해당하는 곳을 적어 주세요.</p><p class="field-error" id="err_temple" hidden></p></div>' +
     '</div>';
     h += '<div class="form-grid">' +
-      '<div class="field"><label for="f_birth">세납 <span class="req">필수</span></label><input class="input" id="f_birth" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 58)"><p class="field-hint">세납(歲納)은 연세를 숫자로 적어 주세요.</p><p class="field-error" id="err_birth" hidden></p></div>' +
-      '<div class="field"><label for="f_ord">법납 <span class="req">필수</span></label><input class="input" id="f_ord" inputmode="numeric" maxlength="3" placeholder="예: 28 (사미니계 기준)"><p class="field-hint"><b>법납은 사미니계 기준 작성</b> — 사미니계를 받으신 뒤 지난 햇수를 숫자로 적어 주세요.</p><p class="field-warn" id="ordWarn" hidden>법납이 세납보다 많습니다. 입력하신 숫자를 한 번 더 확인해 주세요.</p><p class="field-error" id="err_ord" hidden></p></div>' +
+      '<div class="field"><label for="f_birth">세납 <span class="req">필수</span></label><input class="input" id="f_birth" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 58)"><p class="field-hint">세납(歲納)은 연세를 숫자로만 적어 주세요.</p><p class="field-error" id="err_birth" hidden></p></div>' +
+      '<div class="field"><label for="f_ord">법납 <span class="req">필수</span></label><input class="input" id="f_ord" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 28, 사미니계 기준)"><p class="field-hint"><b>법납은 사미니계 기준 작성</b> — 사미니계를 받으신 뒤 지난 햇수를 숫자로만 적어 주세요.</p><p class="field-warn" id="ordWarn" hidden>법납이 세납보다 많습니다. 입력하신 숫자를 한 번 더 확인해 주세요.</p><p class="field-error" id="err_ord" hidden></p></div>' +
     '</div>';
 
     h += '<div class="form-sec-head">수행 이력</div>';
@@ -1110,11 +1121,51 @@
     else if (act === 'do-lookup') { doLookup(false); }
   }
 
+  var NUM_RULES = {
+    f_birth: { key: 'birth', label: '세납', min: 1, max: 120, rangeMsg: '세납은 1~120 사이의 숫자로 입력해 주세요.' },
+    f_ord: { key: 'ord', label: '법납', min: 0, max: 100, rangeMsg: '법납은 0~100 사이의 숫자로 입력해 주세요.' }
+  };
+  function setNumFieldError(inputId, msg) {
+    var r = NUM_RULES[inputId]; if (!r) return;
+    var p = $('err_' + r.key), inp = $(inputId);
+    if (msg) {
+      if (p) { p.textContent = msg; p.hidden = false; }
+      if (inp) { inp.classList.add('is-invalid'); inp.setAttribute('aria-invalid', 'true'); }
+    } else {
+      if (p) { p.hidden = true; p.textContent = ''; }
+      if (inp) { inp.classList.remove('is-invalid'); inp.removeAttribute('aria-invalid'); }
+    }
+  }
+  /* 세납·법납: 숫자(0-9)만 허용 — 한글·영문·기호·공백이 하나라도 있으면 조용히 지우지 않고 오류 안내 */
+  function checkNumField(inputId, opts) {
+    opts = opts || {};
+    var r = NUM_RULES[inputId]; if (!r) return '';
+    var inp = $(inputId); if (!inp) return '';
+    var raw = String(inp.value || '');
+    if (raw === '') {
+      var emptyMsg = opts.emptyOk ? '' : (r.label + '을 입력해 주세요.');
+      setNumFieldError(inputId, emptyMsg);
+      return emptyMsg;
+    }
+    if (/\D/.test(raw)) {
+      var onlyMsg = r.label + '은 숫자만 적어 주세요.';
+      setNumFieldError(inputId, onlyMsg);
+      return onlyMsg;
+    }
+    var n = parseInt(raw, 10);
+    if (n < r.min || n > r.max) {
+      setNumFieldError(inputId, r.rangeMsg);
+      return r.rangeMsg;
+    }
+    setNumFieldError(inputId, '');
+    return '';
+  }
   function updateOrdWarn() {
     var w = $('ordWarn');
     if (!w) return;
-    var b = parseInt(val('f_birth'), 10), o = parseInt(val('f_ord'), 10);
-    var show = val('f_birth') !== '' && val('f_ord') !== '' && !isNaN(b) && !isNaN(o) && o > b;
+    var br = val('f_birth'), or = val('f_ord');
+    var b = parseInt(br, 10), o = parseInt(or, 10);
+    var show = /^\d+$/.test(br) && /^\d+$/.test(or) && !isNaN(b) && !isNaN(o) && o > b;
     w.hidden = !show;
   }
   function updateDateWarn() {
@@ -1137,7 +1188,8 @@
     if (t.id === 'f_phone' || t.id === 'lookupPhone') {
       formatPhoneField(t);
     } else if (t.id === 'f_birth' || t.id === 'f_ord') {
-      t.value = String(t.value || '').replace(/\D/g, '').slice(0, 3);
+      // 숫자 외 문자를 조용히 지우지 않는다 — 그대로 두고 오류를 보여 준다
+      checkNumField(t.id, { emptyOk: true });
       updateOrdWarn();
     }
   }
@@ -1145,9 +1197,15 @@
   function onDetailChange(e) {
     var t = e.target;
     if (!t) return;
-    if (t.id === 'f_birth' || t.id === 'f_ord') updateOrdWarn();
+    if (t.id === 'f_birth' || t.id === 'f_ord') { checkNumField(t.id, { emptyOk: false }); updateOrdWarn(); }
     if (t.id === 'f_depositDate') updateDateWarn();
     if (t.id === 'f_phone' || t.id === 'lookupPhone') formatPhoneField(t);
+  }
+
+  function onDetailBlur(e) {
+    var t = e.target;
+    if (!t) return;
+    if (t.id === 'f_birth' || t.id === 'f_ord') { checkNumField(t.id, { emptyOk: false }); updateOrdWarn(); }
   }
 
   function clearErrors() {
@@ -1187,13 +1245,15 @@
     var temple = val('f_temple').trim();
     if (!temple) bad('temple', 'f_temple', '소속을 입력해 주세요.');
 
-    var birthRaw = val('f_birth').trim();
+    var birthRaw = val('f_birth');
     if (!birthRaw) bad('birth', 'f_birth', '세납을 입력해 주세요.');
-    else if (!/^\d{1,3}$/.test(birthRaw) || parseInt(birthRaw, 10) < 1 || parseInt(birthRaw, 10) > 120) bad('birth', 'f_birth', '세납은 1~120 사이의 숫자로 입력해 주세요.');
+    else if (/\D/.test(birthRaw)) bad('birth', 'f_birth', '세납은 숫자만 적어 주세요.');
+    else if (parseInt(birthRaw, 10) < 1 || parseInt(birthRaw, 10) > 120) bad('birth', 'f_birth', '세납은 1~120 사이의 숫자로 입력해 주세요.');
 
-    var ordRaw = val('f_ord').trim();
+    var ordRaw = val('f_ord');
     if (ordRaw === '') bad('ord', 'f_ord', '법납을 입력해 주세요.');
-    else if (!/^\d{1,3}$/.test(ordRaw) || parseInt(ordRaw, 10) > 120) bad('ord', 'f_ord', '법납은 0~120 사이의 숫자로 입력해 주세요.');
+    else if (/\D/.test(ordRaw)) bad('ord', 'f_ord', '법납은 숫자만 적어 주세요.');
+    else if (parseInt(ordRaw, 10) > 100) bad('ord', 'f_ord', '법납은 0~100 사이의 숫자로 입력해 주세요.');
 
     var reason = val('f_reason').trim();
     if (!reason) bad('reason', 'f_reason', '교육 신청이유를 입력해 주세요.');

@@ -1573,3 +1573,16 @@ body.has-cta-bar .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 html.contrast .admin-bottom-bar, html.contrast .admin-more-sheet { background: #FFFFFF; }
 @media print { .admin-bottom-bar, .admin-more-backdrop, .admin-more-sheet { display: none !important; } }
+
+/* ==========================================================================
+   [v2.3] 신청 페이지 — 세납·법납 숫자 검증 안내 · 정원 마감/대기자 안내 · CTA 바 1줄 유지
+   ========================================================================== */
+.wait-note { margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--bg-alt); border: 1px solid var(--line-soft); color: var(--ink-soft); font-size: 0.92rem; font-weight: 700; line-height: 1.55; }
+.form-wait-note { margin: -10px 0 20px; font-size: 0.92rem; font-weight: 700; color: var(--rose-deep); line-height: 1.5; }
+@media (max-width: 760px) {
+  .cta-bar__inner { gap: 8px; }
+  .cta-bar__btn { padding: 8px 18px; }
+  /* 125%·150% 큰 글씨에서도 '정원 마감 · 대기 N명 접수 중' + '대기 신청'이 390px 한 줄에 들어가게 */
+  html[data-font="125"] .cta-bar__status, html[data-font="150"] .cta-bar__status { font-size: 16px; }
+  html[data-font="125"] .cta-bar__btn, html[data-font="150"] .cta-bar__btn { font-size: 17px; padding: 8px 16px; min-height: 44px; }
+}
