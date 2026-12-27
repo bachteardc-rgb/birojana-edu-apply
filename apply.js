@@ -725,7 +725,7 @@
       ? '현재 정원이 마감되어 <b>대기자 ' + r.waitOrder + '번</b>으로 등록되었습니다. 자리가 나면 남겨 주신 휴대전화로 연락드립니다. 확정 연락을 받으신 뒤 참가비를 입금해 주세요.'
       : '참가비 입금이 확인되면 <b>납부확인</b>으로 바뀝니다. 아래 접수번호를 저장해 두시면 조회·취소에 편합니다.') + '</p>';
     h += '<div class="done-kv">';
-    h += kvRow(isWait ? '대기번호' : '접수번호', r.no);
+    h += kvRow(isWait ? '대기번호' : '접수번호', (isWait ? r.waitNo : r.appNo) || r.no || '');
     h += kvRow('법명', r.dharmaName);
     h += kvRow('휴대전화', sub.phone);
     if (!isWait) {
