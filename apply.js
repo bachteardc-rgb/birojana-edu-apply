@@ -337,7 +337,8 @@
     var st = $('ctaStatus'), btn = $('ctaBtn');
     if (!st || !btn) return;
     var head = $('siteHead'), tb = $('secTabs');
-    var line = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0) + 8;
+    // 탭으로 이동하면 섹션 제목이 고정 바 + 16px(scroll-margin) 아래에 오므로 그보다 살짝 더 아래를 기준으로 본다
+    var line = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0) + 24;
     var sec = $('sec-apply');
     var inForm = sec ? (sec.getBoundingClientRect().top <= line) : false;
     var statusText, btnText, showBtn = true;
@@ -1042,12 +1043,11 @@
     if (!isWait) {
       h += kvRow('입금자명', r.depositor || sub.depositor || '');
       h += kvRow('입금일자', r.depositDate || sub.depositDate || '');
-      h += kvRow('금액', B.feeText(r.fee) + ' (' + B.won(r.fee) + ')');
+      h += kvRow('금액', B.won(r.fee));
       h += kvRow('상태', B.appBadge('미확인'), true);
     } else {
       h += kvRow('상태', '<span class="badge badge--amber">대기 ' + r.waitOrder + '번</span>', true);
     }
-    h += kvRow(isWait ? '등록일시' : '접수일시', r.createdAt);
     h += '</div>';
     h += '<div class="done-actions">' +
       '<button type="button" class="btn" data-action="open-lookup">조회·취소 열기</button>' +
