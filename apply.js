@@ -982,7 +982,7 @@
     '</div>';
     h += '<div class="form-grid">' +
       '<div class="field"><label for="f_birth">세납 <span class="req">필수</span></label><input class="input" id="f_birth" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 58)"><p class="field-hint">세납(歲納)은 연세를 숫자로 적어 주세요.</p><p class="field-error" id="err_birth" hidden></p></div>' +
-      '<div class="field"><label for="f_ord">법납 <span class="req">필수</span></label><input class="input" id="f_ord" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 28)"><p class="field-hint">법납(法臘)은 수계하신 뒤 지난 햇수를 숫자로 적어 주세요.</p><p class="field-warn" id="ordWarn" hidden>법납이 세납보다 많습니다. 입력하신 숫자를 한 번 더 확인해 주세요.</p><p class="field-error" id="err_ord" hidden></p></div>' +
+      '<div class="field"><label for="f_ord">법납 <span class="req">필수</span></label><input class="input" id="f_ord" inputmode="numeric" maxlength="3" placeholder="예: 28 (사미니계 기준)"><p class="field-hint"><b>법납은 사미니계 기준 작성</b> — 사미니계를 받으신 뒤 지난 햇수를 숫자로 적어 주세요.</p><p class="field-warn" id="ordWarn" hidden>법납이 세납보다 많습니다. 입력하신 숫자를 한 번 더 확인해 주세요.</p><p class="field-error" id="err_ord" hidden></p></div>' +
     '</div>';
 
     h += '<div class="form-sec-head">수행 이력</div>';
