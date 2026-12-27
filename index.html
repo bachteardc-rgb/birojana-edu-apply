@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>비로자나 교육신청앱</title>
+<meta name="description" content="비로자나국제선원에서 마련한 스님 대상 교육 일정을 확인하고 신청하는 페이지입니다.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="common.css?v=20261227a">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap wrap--narrow topbar__inner">
+    <a class="brand" href="/" id="brandLink">
+      <span class="brand__mark" id="brandName">비로자나 교육신청앱</span>
+      <span class="brand__sub" id="brandSub">비로자나국제선원</span>
+    </a>
+    <div class="topbar__right">
+      <button type="button" class="navbtn js-font-toggle" aria-pressed="false">글자 크게</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="loadingView">
+    <p class="empty">불러오는 중입니다...</p>
+  </section>
+
+  <!-- ================= 교육 목록 ================= -->
+  <section id="listView" hidden>
+    <div class="list-hero">
+      <div class="wrap wrap--narrow list-hero__inner">
+        <p class="eyebrow">EDUCATION · 교육 신청</p>
+        <h1 class="list-hero__title">교육 안내와 <em>신청</em></h1>
+        <p class="lead" id="listIntro"></p>
+      </div>
+    </div>
+    <div class="wrap wrap--narrow list-body">
+      <div class="list-bar">
+        <div class="chips" id="statusChips" role="group" aria-label="교육 상태 고르기"></div>
+        <p class="result-count" id="listCount"></p>
+      </div>
+      <div class="edu-grid" id="eduGrid"></div>
+      <div class="empty" id="listEmpty" hidden>지금 표시할 교육이 없습니다.</div>
+    </div>
+  </section>
+
+  <!-- ================= 교육 상세 · 신청 ================= -->
+  <section id="detailView" hidden></section>
+</main>
+
+<footer class="footer">
+  <div class="wrap wrap--narrow">
+    <p class="footer__mode" id="footMode"></p>
+    <p class="footer__hwaeom"><a href="https://bachteardc-rgb.github.io/hwaeom/" target="_blank" rel="noopener">화엄세계 — 복지계 DX·AX 경험 공유</a></p>
+  </div>
+</footer>
+
+<!-- 포스터 확대 보기 -->
+<div class="poster-modal" id="posterModal" hidden role="dialog" aria-modal="true" aria-label="포스터 크게 보기">
+  <button type="button" class="poster-modal__close" id="posterModalClose" aria-label="닫기">×</button>
+  <img id="posterModalImg" src="" alt="">
+</div>
+
+<!-- 공용 모달 -->
+<div class="modal-backdrop" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal" id="modalBox">
+    <h2 class="modal__title" id="modalTitle"></h2>
+    <div class="modal__body" id="modalBody"></div>
+    <div class="modal__actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="config.js?v=20261227a"></script>
+<script src="common.js?v=20261227a"></script>
+<script src="demo-store.js?v=20261227a"></script>
+<script src="apply.js?v=20261227a"></script>
+</body>
+</html>

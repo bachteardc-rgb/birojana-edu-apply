@@ -1,0 +1,531 @@
+/* 비로자나 교육신청앱 — 신청 페이지와 관리자 페이지가 함께 쓰는 공통 스크립트 */
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // 기본 도우미
+  // ---------------------------------------------------------------------------
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function show(el) { if (el) el.hidden = false; }
+  function hide(el) { if (el) el.hidden = true; }
+
+  function esc(v) {
+    return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (ch) {
+      if (ch === '&') return '&amp;';
+      if (ch === '<') return '&lt;';
+      if (ch === '>') return '&gt;';
+      if (ch === '"') return '&quot;';
+      return '&#39;';
+    });
+  }
+  function nl2br(s) { return esc(s).replace(/\n/g, '<br>'); }
+
+  function comma(n) {
+    var v = Math.round(Number(n) || 0);
+    var neg = v < 0;
+    var s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + s;
+  }
+  function won(n) { return comma(n) + '원'; }
+  function feeText(n) {
+    n = Math.round(Number(n) || 0);
+    if (n <= 0) return '무료';
+    if (n % 10000 === 0 && n < 100000000) return (n / 10000) + '만원';
+    return won(n);
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function pad3(n) { var s = String(n); return s.length >= 3 ? s : ('000' + s).slice(-3); }
+
+  function nowStamp(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function todayStr(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function isValidDateStr(str) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ''));
+    if (!m) return false;
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    if (mo < 1 || mo > 12 || d < 1) return false;
+    return d <= new Date(y, mo, 0).getDate();
+  }
+  function parseYmd(str) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ''));
+    if (!m) return null;
+    var d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function weekdayKo(d) { return '일월화수목금토'.charAt(d.getDay()); }
+  function isValidTime(str) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(str || '')); }
+  function addDays(ymd, n) {
+    var d = parseYmd(ymd);
+    if (!d) return null;
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function dateKo(ymd) {
+    var d = parseYmd(ymd);
+    if (!d) return String(ymd || '');
+    return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일(' + weekdayKo(d) + ')';
+  }
+  function shortDateKo(ymd) {
+    var d = parseYmd(ymd);
+    if (!d) return String(ymd || '');
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일(' + weekdayKo(d) + ')';
+  }
+
+  /* 교육 일정 → 화면 표시용 문구 (요일·박수 자동 계산) */
+  function formatRange(edu) {
+    edu = edu || {};
+    var s = parseYmd(edu.startDate), e = parseYmd(edu.endDate) || s;
+    if (!s) return { line: '', full: '', nights: '' };
+    var nights = 0;
+    if (e) nights = Math.round((new Date(e.getFullYear(), e.getMonth(), e.getDate()) - new Date(s.getFullYear(), s.getMonth(), s.getDate())) / 86400000);
+    if (nights < 0) nights = 0;
+    var nightText = nights === 0 ? '당일' : (nights + '박 ' + (nights + 1) + '일');
+    var s1 = s.getFullYear() + '. ' + pad2(s.getMonth() + 1) + '. ' + pad2(s.getDate()) + ' (' + weekdayKo(s) + ')';
+    var e1 = (e.getFullYear() === s.getFullYear())
+      ? pad2(e.getMonth() + 1) + '. ' + pad2(e.getDate()) + ' (' + weekdayKo(e) + ')'
+      : e.getFullYear() + '. ' + pad2(e.getMonth() + 1) + '. ' + pad2(e.getDate()) + ' (' + weekdayKo(e) + ')';
+    var st = edu.startTime || '', et = edu.endTime || '';
+    var line = s1 + (st ? ' ' + st : '') + ' ~ ' + e1 + (et ? ' ' + et : '');
+    var full = dateKo(edu.startDate) + (st ? ' ' + st : '') + ' ~ ' + dateKo(edu.endDate) + (et ? ' ' + et : '') + ' (' + nightText + ')';
+    return { line: line, full: full, nights: nightText };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 전화번호·계좌
+  // ---------------------------------------------------------------------------
+
+  function onlyDigits(v) { return String(v === null || v === undefined ? '' : v).replace(/\D/g, ''); }
+
+  /* 입력 중 자동 하이픈: 01012345678 → 010-1234-5678, 0260121731 → 02-6012-1731 */
+  function phoneInput(v) {
+    var d = onlyDigits(v).slice(0, 11);
+    if (!d) return '';
+    if (d.charAt(0) === '0' && (d.charAt(1) === '2' || d.charAt(1) === '3' || d.charAt(1) === '4' || d.charAt(1) === '5' || d.charAt(1) === '6')) {
+      // 지역번호 (02, 031, 032 ...)
+      var area = (d.charAt(1) === '2') ? d.slice(0, 2) : d.slice(0, 3);
+      var rest = d.slice(area.length);
+      if (d.charAt(1) === '2') {
+        if (rest.length <= 3) return area + (rest ? '-' + rest : '');
+        if (rest.length <= 7) return area + '-' + rest.slice(0, 3) + '-' + rest.slice(3);
+        return area + '-' + rest.slice(0, 4) + '-' + rest.slice(4, 8);
+      }
+      if (rest.length <= 4) return area + (rest ? '-' + rest : '');
+      return area + '-' + rest.slice(0, 4) + '-' + rest.slice(4, 8);
+    }
+    if (d.length <= 3) return d;
+    if (d.length <= 7) return d.slice(0, 3) + '-' + d.slice(3);
+    return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7, 11);
+  }
+  function isValidMobile(v) { return /^01[016789]-\d{3,4}-\d{4}$/.test(String(v || '').trim()); }
+  function isValidPhone(v) { return /^0\d{1,2}-\d{3,4}-\d{4}$/.test(String(v || '').trim()); }
+  function maskPhone(v) {
+    var d = onlyDigits(v);
+    if (d.length < 7) return String(v || '');
+    return d.slice(0, 3) + '-****-' + d.slice(-4);
+  }
+  function telUri(v) { return 'tel:' + onlyDigits(v); }
+
+  /* 글 안의 전화번호를 모두 누를 수 있는 tel: 링크로 바꾼다 */
+  function telLink(text) {
+    var s = esc(text || '');
+    s = s.replace(/0\d{1,2}-\d{3,4}-\d{4}/g, function (m) {
+      return '<a class="tel" href="' + telUri(m) + '" onclick="event.stopPropagation()">' + m + '</a>';
+    });
+    return s.replace(/\n/g, '<br>');
+  }
+
+  /* "우리은행 1006-401-277347 비로자나국제선원" → 계좌번호만 뽑는다 */
+  function accountNumberOf(bankInfo) {
+    var m = /\b\d{2,6}-\d{2,6}-\d{4,8}\b/.exec(String(bankInfo || ''));
+    if (m) return m[0];
+    var m2 = /\b\d{6,16}\b/.exec(String(bankInfo || '').replace(/\s+/g, ' '));
+    return m2 ? m2[0] : '';
+  }
+
+  function safeUrl(u) {
+    var s = String(u || '').trim();
+    if (/^https?:\/\//i.test(s)) return s;
+    if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml);/i.test(s)) return s;
+    return '';
+  }
+
+  // ---------------------------------------------------------------------------
+  // 이름표
+  // ---------------------------------------------------------------------------
+
+  var EDU_STATUS_LABEL = { open: '접수중', upcoming: '예정', closed: '마감', ended: '종료' };
+  var EDU_STATUS_CLASS = { open: 'badge--open', upcoming: 'badge--upcoming', closed: 'badge--gray', ended: 'badge--gray' };
+  var APP_STATUS = ['미납', '납부확인', '취소요청', '환불완료'];
+  var APP_STATUS_CLASS = { '미납': 'rose', '납부확인': 'green', '취소요청': 'rose', '환불완료': 'gray' };
+  var APP_STATUS_LONG = { '미납': '미납', '납부확인': '납부확인', '취소요청': '취소요청(환불대기)', '환불완료': '환불완료' };
+  var QTYPE_LABEL = { text: '단답형', textarea: '장문형', select: '선택형', checkbox: '체크박스' };
+
+  function eduStatusLabel(s) { return EDU_STATUS_LABEL[s] || s || ''; }
+  function eduStatusBadge(s) { return '<span class="badge ' + (EDU_STATUS_CLASS[s] || 'badge--gray') + '">' + esc(eduStatusLabel(s)) + '</span>'; }
+  function appBadge(st, longText) {
+    var cls = APP_STATUS_CLASS[st] || 'gray';
+    var label = longText ? (APP_STATUS_LONG[st] || st) : st;
+    return '<span class="badge badge--' + cls + '">' + esc(label) + '</span>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // 글자 크게 토글
+  // ---------------------------------------------------------------------------
+
+  var FONT_KEY = 'bea_font';
+
+  function savedFont() {
+    try { return localStorage.getItem(FONT_KEY) === 'large' ? 'large' : 'normal'; } catch (e) { return 'normal'; }
+  }
+  function applyFont() {
+    var v = savedFont();
+    if (v === 'large') document.documentElement.dataset.font = 'large';
+    else delete document.documentElement.dataset.font;
+    return v;
+  }
+  function setFont(v) {
+    try { localStorage.setItem(FONT_KEY, v === 'large' ? 'large' : 'normal'); } catch (e) { /* 무시 */ }
+    applyFont();
+    $$('.js-font-toggle').forEach(paintFontBtn);
+  }
+  function paintFontBtn(btn) {
+    var large = savedFont() === 'large';
+    btn.setAttribute('aria-pressed', large ? 'true' : 'false');
+    btn.textContent = large ? '글자 보통' : '글자 크게';
+  }
+  function bindFontToggle() {
+    $$('.js-font-toggle').forEach(function (btn) {
+      paintFontBtn(btn);
+      btn.addEventListener('click', function () {
+        setFont(savedFont() === 'large' ? 'normal' : 'large');
+        toast(savedFont() === 'large' ? '글자를 크게 보여 드립니다.' : '글자를 보통 크기로 바꿨습니다.');
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 서버 연결 — 1순위 Supabase(RPC bea_api) → 2순위 Apps Script(/exec) → 3순위 체험 모드
+  // ---------------------------------------------------------------------------
+
+  function supabaseUrl() { return String(window.BEA_SUPABASE_URL || '').trim().replace(/\/+$/, ''); }
+  function supabaseKey() { return String(window.BEA_SUPABASE_ANON_KEY || '').trim(); }
+  function isSupabase() { return !!(supabaseUrl() && supabaseKey()); }
+  function gasUrl() { return String(window.BEA_GAS_URL || '').trim(); }
+  function isGas() { return !isSupabase() && !!gasUrl(); }
+  function hasServer() { return isSupabase() || isGas(); }
+  function serverLabel() {
+    if (isSupabase()) return 'Supabase 연동';
+    if (isGas()) return '구글 시트 연동';
+    return '체험 모드';
+  }
+
+  function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+  function parseJsonResponse(txt) {
+    var data = null;
+    try { data = JSON.parse(txt); } catch (e) { data = null; }
+    if (!data || typeof data !== 'object') { var e3 = new Error('서버 응답을 읽지 못했습니다.'); e3.retry = true; throw e3; }
+    if (data.ok === true) return data;
+    return { ok: false, code: data.code || 'ERR', message: data.message || data.error || '요청을 처리하지 못했습니다.' };
+  }
+
+  /* Supabase: POST /rest/v1/rpc/bea_api  { p_action, p_payload } */
+  function callSupabaseOnce(action, payload) {
+    var key = supabaseKey();
+    return fetch(supabaseUrl() + '/rest/v1/rpc/bea_api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': key, 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({ p_action: action, p_payload: payload || {} })
+    }).then(function (resp) {
+      if (resp.status === 429) { var e1 = new Error('서버가 잠시 바쁩니다.'); e1.retry = true; throw e1; }
+      if (resp.status >= 500) { var e2 = new Error('서버가 잠시 응답하지 못했습니다.'); e2.retry = true; throw e2; }
+      if (!resp.ok) throw new Error('서버 응답이 올바르지 않습니다 (HTTP ' + resp.status + ').');
+      return resp.text();
+    }).then(parseJsonResponse);
+  }
+
+  /* Apps Script(/exec): POST { action:'api', args:[action, payload] } */
+  function callGasOnce(action, payload) {
+    return fetch(gasUrl(), {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'api', args: [action, payload || {}] })
+    }).then(function (resp) {
+      if (resp.status === 429) { var e1 = new Error('서버가 잠시 바쁩니다.'); e1.retry = true; throw e1; }
+      if (resp.status >= 500) { var e2 = new Error('서버가 잠시 응답하지 못했습니다.'); e2.retry = true; throw e2; }
+      if (!resp.ok) throw new Error('서버 응답이 올바르지 않습니다 (HTTP ' + resp.status + ').');
+      return resp.text();
+    }).then(parseJsonResponse);
+  }
+
+  /* 429·일시 잠금·네트워크 오류 시 지수 백오프로 최대 3회 다시 시도 */
+  function withRetry(fn) {
+    var attempt = 0;
+    function run() {
+      return fn().catch(function (err) {
+        var retryable = (err && err.retry) || (err instanceof TypeError) || /Failed to fetch|NetworkError|load failed/i.test(String(err && err.message));
+        if (retryable && attempt < 3) {
+          attempt += 1;
+          return sleep(600 * Math.pow(2, attempt - 1)).then(run);
+        }
+        return { ok: false, code: 'NETWORK', message: '연결이 잠시 원활하지 않습니다. 잠시 후 다시 시도해 주세요.' };
+      });
+    }
+    return run();
+  }
+
+  /* Supabase 모드의 포스터 업로드: Storage 버킷 bea-posters 로 직접 올리고 공개 주소를 돌려준다 */
+  function uploadPosterSupabase(payload) {
+    var du = String((payload && payload.dataUrl) || '');
+    var m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(du);
+    if (!m) return Promise.resolve({ ok: false, code: 'VALID', message: '이미지 파일만 올릴 수 있습니다.' });
+    var mime = m[1].toLowerCase();
+    var bin;
+    try { bin = atob(m[2].replace(/\s/g, '')); } catch (e) { return Promise.resolve({ ok: false, code: 'VALID', message: '이미지 데이터를 읽지 못했습니다.' }); }
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var ext = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : mime === 'image/gif' ? '.gif' : '.jpg';
+    var path = 'poster_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8) + ext;
+    var key = supabaseKey();
+    var base = supabaseUrl();
+    return fetch(base + '/storage/v1/object/bea-posters/' + path, {
+      method: 'POST',
+      headers: { 'apikey': key, 'Authorization': 'Bearer ' + key, 'Content-Type': mime, 'cache-control': '3600' },
+      body: bytes
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return { ok: true, url: base + '/storage/v1/object/public/bea-posters/' + path, mode: 'storage', fileName: path };
+    }).catch(function () {
+      return { ok: false, code: 'UPLOAD', message: '포스터 저장소(bea-posters)에 올리지 못했습니다. 포스터 이미지 주소(URL) 입력을 사용해 주세요.' };
+    });
+  }
+
+  function callApi(action, payload) {
+    payload = payload || {};
+    if (isSupabase()) {
+      if (action === 'uploadPoster') return uploadPosterSupabase(payload);
+      return withRetry(function () { return callSupabaseOnce(action, payload); });
+    }
+    if (isGas()) return withRetry(function () { return callGasOnce(action, payload); });
+    if (!window.BEA_DEMO || typeof window.BEA_DEMO.api !== 'function') {
+      return Promise.resolve({ ok: false, code: 'NODEMO', message: '체험 모듈을 불러오지 못했습니다. 페이지를 새로고침해 주세요.' });
+    }
+    var out;
+    try { out = window.BEA_DEMO.api(action, payload); } catch (e) { return Promise.resolve({ ok: false, code: 'ERR', message: (e && e.message) || '체험 처리 중 문제가 생겼습니다.' }); }
+    return Promise.resolve(out);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 알림·모달
+  // ---------------------------------------------------------------------------
+
+  var toastTimer = null;
+  function toast(msg, isErr) {
+    var el = $('#toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      el.className = 'toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.className = 'toast ' + (isErr ? 'err' : 'ok');
+    el.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 3400);
+  }
+
+  function modalEls() {
+    var m = $('#modal');
+    if (!m) return null;
+    return { root: m, title: $('#modalTitle', m), body: $('#modalBody', m), actions: $('#modalActions', m) };
+  }
+  var modalOnClose = null;
+
+  function closeModal() {
+    var m = modalEls();
+    if (!m) return;
+    m.root.hidden = true;
+    m.body.innerHTML = '';
+    m.actions.innerHTML = '';
+    var fn = modalOnClose;
+    modalOnClose = null;
+    if (fn) { try { fn(); } catch (e) { /* 무시 */ } }
+  }
+
+  function openModal(opts) {
+    var m = modalEls();
+    if (!m) return;
+    opts = opts || {};
+    var box = $('#modalBox');
+    if (box) box.classList.toggle('modal--wide', !!opts.wide);
+    modalOnClose = (typeof opts.onClose === 'function') ? opts.onClose : null;
+    m.title.textContent = opts.title || '';
+    m.body.innerHTML = opts.body || '';
+    m.actions.innerHTML = '';
+    (opts.actions || []).forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn ' + (a.cls || 'btn--ghost');
+      if (a.id) b.id = a.id;
+      if (a.disabled) b.disabled = true;
+      b.textContent = a.label;
+      b.addEventListener('click', function () { if (a.onClick) a.onClick(); });
+      m.actions.appendChild(b);
+    });
+    m.root.hidden = false;
+    if (opts.onOpen) { try { opts.onOpen(m.root); } catch (e) { /* 무시 */ } }
+  }
+
+  function infoDialog(title, bodyHtml) {
+    openModal({ title: title, body: bodyHtml, actions: [{ label: '확인', cls: '', onClick: closeModal }] });
+  }
+
+  /* 확인 모달 → Promise<boolean> */
+  function confirmModal(opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(v) { if (done) return; done = true; closeModal(); resolve(v); }
+      openModal({
+        title: opts.title || '확인',
+        body: opts.body || '<p>' + esc(opts.message || '') + '</p>',
+        onClose: function () { if (!done) { done = true; resolve(false); } },
+        actions: [
+          { label: opts.cancelLabel || '취소', cls: 'btn--ghost', onClick: function () { finish(false); } },
+          { label: opts.okLabel || '확인', cls: opts.okCls || '', id: 'modalOkBtn', onClick: function () { finish(true); } }
+        ]
+      });
+    });
+  }
+
+  function copyText(text) {
+    text = String(text === null || text === undefined ? '' : text);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', 'readonly');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+  function copyWithToast(text, okMsg) {
+    return copyText(text).then(function (ok) {
+      toast(ok ? (okMsg || '복사했습니다.') : '복사하지 못했습니다. 길게 눌러 직접 복사해 주세요.', !ok);
+      return ok;
+    });
+  }
+
+  function downloadFile(filename, content, mime) {
+    var blob = (content instanceof Blob) ? content : new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      try { document.body.removeChild(a); } catch (e) { /* 무시 */ }
+      URL.revokeObjectURL(url);
+    }, 1500);
+  }
+
+  document.addEventListener('click', function (e) {
+    var m = $('#modal');
+    if (m && !m.hidden && e.target === m) { closeModal(); return; }
+    var pm = $('#posterModal');
+    if (pm && !pm.hidden && e.target === pm) pm.hidden = true;
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var m = $('#modal');
+    if (m && !m.hidden) { closeModal(); return; }
+    var pm = $('#posterModal');
+    if (pm && !pm.hidden) pm.hidden = true;
+  });
+
+  // ---------------------------------------------------------------------------
+  // 이 기기에 저장한 내 신청 (가입 없이 조회·취소)
+  // 저장 항목: eduId, eduTitle, kind(application|waitlist), no(접수번호|대기번호),
+  //           cancelToken, dharmaName, phoneMasked, status, createdAt
+  // ---------------------------------------------------------------------------
+
+  var MY_KEY = 'bea_my_v1';
+
+  function getMyAll() {
+    try {
+      var raw = localStorage.getItem(MY_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function setMyAll(arr) {
+    try { localStorage.setItem(MY_KEY, JSON.stringify(arr || [])); } catch (e) { /* 무시 */ }
+  }
+  function myForEdu(eduId) {
+    return getMyAll().filter(function (r) { return r && r.eduId === eduId; });
+  }
+  function saveMyRecord(rec) {
+    var arr = getMyAll().filter(function (r) { return !(r.eduId === rec.eduId && r.kind === rec.kind && r.no === rec.no); });
+    arr.push(rec);
+    setMyAll(arr);
+  }
+  function patchMyRecord(eduId, kind, no, patch) {
+    var arr = getMyAll();
+    var changed = false;
+    arr.forEach(function (r) {
+      if (r.eduId === eduId && r.kind === kind && r.no === no) {
+        Object.keys(patch || {}).forEach(function (k) { r[k] = patch[k]; });
+        changed = true;
+      }
+    });
+    if (changed) setMyAll(arr);
+    return changed;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 내보내기 (공통)
+  // ---------------------------------------------------------------------------
+
+  window.BEA = {
+    $: $, $$: $$, show: show, hide: hide, esc: esc, nl2br: nl2br,
+    comma: comma, won: won, feeText: feeText, pad2: pad2, pad3: pad3,
+    nowStamp: nowStamp, todayStr: todayStr, isValidDateStr: isValidDateStr, parseYmd: parseYmd,
+    weekdayKo: weekdayKo, isValidTime: isValidTime, addDays: addDays, dateKo: dateKo, shortDateKo: shortDateKo,
+    formatRange: formatRange,
+    onlyDigits: onlyDigits, phoneInput: phoneInput, isValidMobile: isValidMobile, isValidPhone: isValidPhone,
+    maskPhone: maskPhone, telUri: telUri, telLink: telLink, accountNumberOf: accountNumberOf, safeUrl: safeUrl,
+    EDU_STATUS_LABEL: EDU_STATUS_LABEL, APP_STATUS: APP_STATUS, QTYPE_LABEL: QTYPE_LABEL,
+    eduStatusLabel: eduStatusLabel, eduStatusBadge: eduStatusBadge, appBadge: appBadge,
+    savedFont: savedFont, applyFont: applyFont, setFont: setFont, bindFontToggle: bindFontToggle,
+    supabaseUrl: supabaseUrl, supabaseKey: supabaseKey, isSupabase: isSupabase, gasUrl: gasUrl, isGas: isGas,
+    hasServer: hasServer, serverLabel: serverLabel, callApi: callApi, sleep: sleep,
+    toast: toast, openModal: openModal, closeModal: closeModal, infoDialog: infoDialog, confirmModal: confirmModal,
+    copyText: copyText, copyWithToast: copyWithToast, downloadFile: downloadFile,
+    getMyAll: getMyAll, myForEdu: myForEdu, saveMyRecord: saveMyRecord, patchMyRecord: patchMyRecord
+  };
+
+  applyFont();
+})();
