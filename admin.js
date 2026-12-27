@@ -1476,7 +1476,7 @@
       h += '<tr>' +
         '<td class="c-no">' + esc(serialOf(a)) + '</td>' +
         '<td><b>' + esc(a.dharmaName) + '</b>' + (nameCell.length > String(a.dharmaName).length ? esc(nameCell.slice(String(a.dharmaName).length)) : '') + '</td>' +
-        '<td class="c-no">' + esc(birthCell) + '</td>' +
+        '<td>' + esc(birthCell) + '</td>' +
         '<td>' + esc(templeCell) + '</td>' +
         '<td class="c-no">' + esc(a.phone) + '</td>' +
         '<td class="c-no">' + esc(hasLodging() ? lodgingLabel(a) : '-') + '</td>' +

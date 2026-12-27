@@ -1437,7 +1437,7 @@
   var NUM_RULES = {
     f_birth: { key: 'birth', label: '세납', min: 1, max: 120, required: true, rangeMsg: '세납은 1~120 사이의 숫자로 입력해 주세요.' },
     f_ord: { key: 'ord', label: '법납', min: 0, max: 100, required: true, rangeMsg: '법납은 0~100 사이의 숫자로 입력해 주세요.' },
-    f_ango: { key: 'ango', label: '안거', min: 0, max: 120, required: false, rangeMsg: '안거는 0~120 사이의 숫자로 입력해 주세요.' }
+    f_ango: { key: 'ango', label: '안거', min: 0, max: 120, required: false, onlyMsg: '안거는 숫자만 적어 주세요.', rangeMsg: '안거는 0~120 사이의 숫자로 입력해 주세요.' }
   };
   var YEAR_RULES = {
     f_ordSamini: { key: 'ordSamini', label: '사미·사미니계 수계년도' },
@@ -1466,7 +1466,7 @@
       return emptyMsg;
     }
     if (/\D/.test(raw)) {
-      var onlyMsg = r.label + '은 숫자만 적어 주세요.';
+      var onlyMsg = r.onlyMsg || (r.label + '은 숫자만 적어 주세요.');
       setNumFieldError(inputId, onlyMsg);
       return onlyMsg;
     }
