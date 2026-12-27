@@ -1456,3 +1456,16 @@ body.has-cta-bar .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .comfort .seg { padding: 2px; gap: 2px; }
   .comfort .seg__btn, .comfort__contrast { font-size: 15px; padding: 6px 9px; }
 }
+
+/* ==========================================================================
+   [v2.2] 문서 미리보기 툴바 — 저장 버튼임이 바로 보이게 + 모바일 4버튼 1줄 + 합계 칸 nowrap
+   ========================================================================== */
+.report-toolbar__btns { gap: 6px; }
+.report-toolbar .btn { white-space: nowrap; }
+.pdf-sheet .report-table .c-nowrap { white-space: nowrap; }
+.pdf-sheet .report-table tfoot td { white-space: nowrap; }
+@media (max-width: 760px) {
+  .report-toolbar { padding: 6px 10px; }
+  .report-toolbar__btns { gap: 4px; }
+  .report-toolbar .btn { padding: 6px 9px; font-size: 15px; min-width: 0; }
+}

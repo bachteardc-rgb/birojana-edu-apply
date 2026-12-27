@@ -1018,14 +1018,17 @@
     h += '<div class="export-grid">';
 
     h += '<div class="card export-card">' +
-      '<div class="export-card__title">신청서 정리 내역 PDF</div>' +
-      '<p class="export-card__desc">A4 가로 보고서로 미리 보고 PDF로 저장합니다.</p>' +
+      '<div class="export-card__title">신청서 정리 내역 (PDF · HTML)</div>' +
+      '<p class="export-card__desc">PDF 저장은 A4 가로 미리보기에서 인쇄 창으로 저장하고, HTML 저장은 파일로 바로 내려받습니다.</p>' +
       '<ul class="export-card__list">' +
         '<li>핵심 열: 번호 · 법명 · 소속 · 숙식 · 연락처 · 입금일 · 입금자 · 금액 · 상태</li>' +
         '<li>숙식 · 통학 인원과 금액 합계</li>' +
         '<li>지금 신청 ' + A.apps.length + '건</li>' +
       '</ul>' +
-      '<button type="button" class="btn btn--lg" data-act="open-report">미리보기 · PDF 저장</button>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+        '<button type="button" class="btn btn--lg" data-act="open-report">PDF 저장</button>' +
+        '<button type="button" class="btn btn--ghost btn--lg" data-act="save-html">HTML 저장</button>' +
+      '</div>' +
       '</div>';
 
     h += '<div class="card export-card">' +
@@ -1272,9 +1275,9 @@
     });
     h += '</tbody><tfoot><tr>' +
       '<td colspan="5" class="c-strong">확정 ' + confirmedApps.length + '명' + (hasLodging() ? ' · 숙식 ' + lc.stay + '명 · 통학 ' + lc.commute + '명' : '') + ' (전체 ' + apps.length + '건)</td>' +
-      '<td class="c-no">' + (hasLodging() ? ('숙식 ' + lc.stay + ' / 통학 ' + lc.commute) : '-') + '</td>' +
+      '<td colspan="2" class="c-no c-nowrap">' + (hasLodging() ? ('숙식 ' + lc.stay + ' / 통학 ' + lc.commute) : '-') + '</td>' +
       '<td class="c-num c-strong">' + esc(B.won(sumFee(confirmedApps))) + '</td>' +
-      '<td colspan="2"></td>' +
+      '<td></td>' +
       '</tr></tfoot></table>';
     return h;
   }
@@ -1336,6 +1339,7 @@
   }
   function saveReportHtml() {
     if (!A.edu) return;
+    A.ui.reportSheetHtml = buildReportSheetHtml();
     var title = A.edu.title + ' — 신청서 정리 내역';
     var css = 'body{margin:0;background:#F4F1F1;color:#1F1A1B;font-family:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;line-height:1.6;word-break:keep-all}' +
       '.report-toolbar{display:flex;justify-content:flex-end;gap:10px;padding:12px 20px;background:#FFFCFD;border-bottom:1px solid #ddd2d4}' +
@@ -1350,7 +1354,7 @@
       '.report-empty{padding:24px;text-align:center;color:#7C6F72;border:1px dashed #B9B0B1;border-radius:8px}' +
       '@page{size:A4 landscape;margin:10mm}' +
       '@media print{body{background:#fff}.report-toolbar{display:none}.report-sheet{width:auto;max-width:none;margin:0;padding:0;border:0;border-radius:0}.report-sheet h1{font-size:17pt}.r-sub{font-size:10pt;margin-bottom:8pt}.r-summary-line{font-size:9pt;padding:3pt 6pt;margin-bottom:8pt}.report-table th{font-size:8pt;padding:3pt 4pt}.report-table td{font-size:8.5pt;padding:3pt 4pt;line-height:1.42}}';
-    var html = '<!DOCTYPE html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(title) + '</title>\n<style>\n' + css + '\n</style>\n</head>\n<body>\n<div class="report-toolbar"><button type="button" onclick="window.print()">인쇄 · PDF로 저장</button></div>\n<div class="report-sheet">\n' + A.ui.reportSheetHtml + '\n</div>\n</body>\n</html>';
+    var html = '<!DOCTYPE html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(title) + '</title>\n<style>\n' + css + '\n</style>\n</head>\n<body>\n<div class="report-toolbar"><button type="button" onclick="window.print()">PDF 저장 (인쇄)</button></div>\n<div class="report-sheet">\n' + A.ui.reportSheetHtml + '\n</div>\n</body>\n</html>';
     B.downloadFile(fileBase() + '_신청서정리내역_' + B.todayStr() + '.html', html, 'text/html;charset=utf-8');
     B.toast('신청서 정리 내역을 HTML 파일로 저장했습니다.');
   }
@@ -1924,6 +1928,7 @@
     else if (act === 'save-wait-memo') { var wm = waitByKey(el.dataset.no); if (wm) saveWaitMemo(wm.waitNo, el.dataset.no); }
     else if (act === 'refund-done') { var cr = cancelByKey(el.dataset.no); if (cr) confirmRefund(cr.cancelNo); }
     else if (act === 'open-report') { openReport(); }
+    else if (act === 'save-html') { saveReportHtml(); }
     else if (act === 'download-xlsx') { downloadXlsx(); }
     else if (act === 'download-csv') { downloadCsv(); }
     else if (act === 'edu-new') { eduNew(); }
