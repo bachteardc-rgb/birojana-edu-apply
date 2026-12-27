@@ -1373,10 +1373,9 @@ body.lookup-open { overflow: hidden; }
 .lodging-card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .lodging-card__title { font-size: 1.04rem; font-weight: 800; }
 .lodging-card__basis { font-size: 0.86rem; color: var(--muted); font-weight: 600; }
-.lodging-card__nums { display: flex; flex-wrap: wrap; gap: 10px; }
-.lodging-num { flex: 1 1 120px; display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 14px; border: 1.5px solid var(--st-rose-bd); background: var(--st-rose-bg); color: var(--st-rose-fg); }
-.lodging-num:nth-child(2) { border-color: var(--st-gray-bd); background: var(--st-gray-bg); color: var(--st-gray-fg); }
-.lodging-num:nth-child(3) { border-color: var(--st-amber-bd); background: var(--st-amber-bg); color: var(--st-amber-fg); }
+/* [v2.6] 숙식 현황 — 숙식 · 통학 가로 2분할 버튼 (누르면 명단 탭에서 해당 명단만) */
+.lodging-card__nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.lodging-num { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; width: 100%; min-width: 0; padding: 12px 16px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--btn-bg, #FFFFFF); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .lodging-num__label { font-size: 0.92rem; font-weight: 700; }
 .lodging-num__val { font-family: var(--serif); font-size: 1.9rem; font-weight: 800; line-height: 1.2; }
 .lodging-num__val small { font-family: var(--sans); font-size: 0.5em; font-weight: 700; margin-left: 2px; }
@@ -1532,41 +1531,40 @@ body.has-cta-bar .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 49;
+    z-index: 38; /* 연장 바(39)·하단 메뉴바(40)가 위에 놓여 눌릴 수 있게 */
     background: rgba(31, 26, 27, 0.32);
   }
+  /* [v2.6] 더보기 — 하단 메뉴바 바로 위에 딱 붙는 같은 디자인의 슬림 1줄 연장 바 (취소·문서·교육·설정 4칸) */
   .admin-more-sheet:not([hidden]) {
     display: block;
     position: fixed;
-    left: 8px;
-    right: 8px;
-    bottom: calc(62px + env(safe-area-inset-bottom));
-    z-index: 50;
-    background: #FFFCFD;
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    padding: 14px;
-    box-shadow: 0 -10px 30px rgba(31, 26, 27, 0.18);
+    left: 0;
+    right: 0;
+    bottom: 56px; /* 하단 바 실측 높이와 딱 붙게 — 열 때 JS 가 실제 높이로 맞춘다 */
+    z-index: 39;
+    background: rgba(255, 252, 253, 0.97);
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: 4px 8px;
+    box-shadow: 0 -6px 16px rgba(31, 26, 27, 0.08);
+    -webkit-backdrop-filter: saturate(140%) blur(8px);
+    backdrop-filter: saturate(140%) blur(8px);
   }
-  .admin-more-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-  .admin-more-sheet__title { font-weight: 800; font-size: 16px; color: var(--ink-soft); }
-  .admin-more-sheet__close {
-    min-height: 44px; padding: 6px 16px; border-radius: 999px;
-    border: 1px solid var(--line); background: #FFFFFF; color: var(--ink-soft);
-    font-size: 15px; font-weight: 700; cursor: pointer;
-  }
-  .admin-more-sheet__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .admin-more-sheet__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
   .admin-more-sheet__btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    min-height: 52px; padding: 10px 12px; border-radius: 14px;
-    border: 1px solid var(--line); background: var(--bg-alt); color: var(--ink);
-    font-size: 17px; font-weight: 800; white-space: nowrap; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    min-height: 44px; min-width: 0; padding: 4px 2px;
+    border: 0; border-radius: 10px;
+    background: transparent; color: var(--ink-soft);
+    font-size: 15px; font-weight: 700; line-height: 1.2;
+    white-space: nowrap; cursor: pointer; font-variant-numeric: tabular-nums;
   }
-  .admin-more-sheet__btn.is-active { border-color: #8F4A54; color: #8F4A54; background: #F7E9EB; }
+  .admin-more-sheet__btn.is-active { color: #8F4A54; background: #F7E9EB; }
   .admin-more-sheet__badge {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
-    background: #8F4A54; color: #FFFCFD; font-size: 12px; font-weight: 800; line-height: 1;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: #8F4A54; color: #FFFCFD; font-size: 11px; font-weight: 800; line-height: 1;
   }
   /* 하단 바가 화면에 fixed 로 떠 있으므로 본문 맨 아래가 가리지 않게 padding 보정 */
   body.admin-staff-on .admin-main { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
@@ -1612,10 +1610,10 @@ html.contrast .admin-bottom-bar, html.contrast .admin-more-sheet { background: #
   html[data-font="125"] .sec-tab, html[data-font="150"] .sec-tab { font-size: 17px; padding: 0 8px; }
 }
 /* 스크롤 방향 자동 숨김 — GPU transform 만 사용(레이아웃 흔들림 0, bottom 계산 리스너 없음) */
-.cta-bar, .admin-bottom-bar { transition: transform 0.22s ease; will-change: transform; }
-.cta-bar.is-scroll-hidden, .admin-bottom-bar.is-scroll-hidden { transform: translateY(105%); pointer-events: none; }
+.cta-bar { transition: transform 0.22s ease; will-change: transform; }
+.cta-bar.is-scroll-hidden { transform: translateY(105%); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
-  .cta-bar, .admin-bottom-bar { transition: none; }
+  .cta-bar { transition: none; }
 }
 @media print {
   html, body, .app-shell, .app-scroll {
@@ -1634,6 +1632,7 @@ html.contrast .admin-bottom-bar, html.contrast .admin-more-sheet { background: #
 .hist-row { border: 1px solid var(--line-soft); background: var(--bg); border-radius: 14px; padding: 14px 12px 10px; }
 .hist-row__grid { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 0 12px; }
 .hist-row__grid--2 { grid-template-columns: 1.2fr 1fr; }
+.hist-row__grid--1 { grid-template-columns: 1fr; }
 .hist-row__grid .field { margin-bottom: 10px; }
 .hist-row__foot { display: flex; justify-content: flex-end; }
 .hist-del, .hist-add {
@@ -1766,3 +1765,72 @@ html.contrast .copy-big { border-color: #111111; }
   .join-map__row { grid-template-columns: 1fr; gap: 2px; }
   html[data-font="125"] .copy-big, html[data-font="150"] .copy-big { font-size: 17px; padding: 10px 8px; }
 }
+
+/* ==========================================================================
+   [v2.6] 앱 내 버튼 색 전면 통일 — 메뉴바(.sec-tabs .sec-tab, .tabs .tab,
+     .admin-bottom-bar, .admin-more-sheet)만 제외
+     · 누르기 전: 흰색(#FFFFFF) 바탕 · var(--ink) 글씨 · 1.5px var(--line) 테두리
+     · 누를 때(:hover · :active · 선택/완료 상태 .is-done · [aria-pressed="true"]):
+       #8F4A54 바탕 · 흰 글씨 · #8F4A54 테두리
+   ========================================================================== */
+:root { --btn-bg: #FFFFFF; --btn-on: #8F4A54; }
+html.contrast { --btn-bg: #FFFFFF; --btn-on: #7A1F2B; }
+
+/* 1) 누르기 전 — 흰색 바탕 하나로 통일 */
+.btn, .btn--ghost, .btn--soft, .btn--green, .btn--rose-soft, .btn--amber, .btn--gray,
+.btn.copy-btn, .loc-btn, .loc-btn--rose, .cta-bar__btn, .wait-act, .wait-act--contact,
+.tog, .chip, .stat-card, .stat-card--green, .stat-card--rose, .stat-card--amber, .stat-card--gray, .stat-card--slate,
+.alert-banner, .copy-big, .hist-add, .hist-del, .lodging-num,
+.seg__btn, .comfort__contrast, .navbtn {
+  background: var(--btn-bg) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--line) !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+/* 진짜 누를 수 없는(제출 중·비활성) 버튼은 살짝 흐리게 — 현재 상태(.is-done) 버튼은 아래 2)에서 로즈로 또렷하게 */
+.btn:disabled:not(.is-done):not(.is-active), .tog:disabled:not(.is-done), .chip:disabled, .wait-act:disabled:not(.is-done) {
+  opacity: 0.55 !important;
+  cursor: not-allowed !important;
+}
+
+/* 2) 누를 때 · 선택/완료 상태 — 화엄 로즈(#8F4A54) + 흰 글씨 하나로 통일 */
+.btn:hover:not(:disabled), .btn:active:not(:disabled),
+.btn--ghost:hover:not(:disabled), .btn--ghost:active:not(:disabled),
+.btn--soft:hover:not(:disabled), .btn--soft:active:not(:disabled),
+.btn--green:hover:not(:disabled), .btn--green:active:not(:disabled),
+.btn--rose-soft:hover:not(:disabled), .btn--rose-soft:active:not(:disabled),
+.btn--amber:hover:not(:disabled), .btn--amber:active:not(:disabled),
+.btn--gray:hover:not(:disabled), .btn--gray:active:not(:disabled),
+.loc-btn:hover:not(:disabled), .loc-btn:active:not(:disabled),
+.loc-btn--rose:hover:not(:disabled), .loc-btn--rose:active:not(:disabled),
+.cta-bar__btn:hover:not(:disabled), .cta-bar__btn:active:not(:disabled),
+.wait-act:hover:not(:disabled), .wait-act:active:not(:disabled),
+.wait-act--contact:hover:not(:disabled), .wait-act--contact:active:not(:disabled),
+.tog:hover:not(:disabled), .tog:active:not(:disabled),
+.chip:hover, .chip:active,
+.stat-card:hover, .stat-card:active,
+.alert-banner:hover, .alert-banner:active,
+.copy-big:hover, .copy-big:active,
+.hist-add:hover, .hist-add:active, .hist-del:hover, .hist-del:active,
+.lodging-num:hover, .lodging-num:active,
+.seg__btn:hover, .seg__btn:active, .comfort__contrast:hover, .comfort__contrast:active,
+.navbtn:hover, .navbtn:active,
+.btn.is-done, .btn.is-active, .btn[aria-pressed="true"],
+.btn.is-done:disabled, .btn.is-active:disabled, .btn.is-done:hover, .btn.is-done:active,
+.wait-act.is-done, .wait-act.is-done:hover, .wait-act.is-done:active,
+.wait-act--contact.is-done, .wait-act--contact.is-done:hover, .wait-act--contact.is-done:active,
+.tog.is-done, .tog.is-active, .tog[aria-pressed="true"],
+.chip.is-active, .chip[aria-pressed="true"],
+.seg__btn[aria-pressed="true"], .seg__btn[aria-pressed="true"]:hover,
+.comfort__contrast[aria-pressed="true"], .comfort__contrast[aria-pressed="true"]:hover,
+.navbtn[aria-pressed="true"], .navbtn[aria-pressed="true"]:hover {
+  background: var(--btn-on) !important;
+  color: #FFFFFF !important;
+  border-color: var(--btn-on) !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+html.contrast .btn, html.contrast .tog, html.contrast .chip, html.contrast .stat-card, html.contrast .alert-banner,
+html.contrast .copy-big, html.contrast .hist-add, html.contrast .hist-del, html.contrast .loc-btn, html.contrast .lodging-num,
+html.contrast .seg__btn, html.contrast .comfort__contrast, html.contrast .navbtn { border-color: var(--line) !important; }

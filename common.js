@@ -300,16 +300,31 @@
       meditationList: extraRows(ex.meditationList)
     };
   }
-  /* 학력 한 줄 → '학교명 · 수학 기간 · 비고(전공)' */
-  function eduRowLine(r) {
-    return [extraText(r && r.school), extraText(r && r.period), extraText(r && r.major)].filter(Boolean).join(' · ');
+  /* 학력·외전 → '학교명 · 전공' / 학력·내전(kind='inside') → '학교명' — 수학 기간(period)은 표시하지 않는다 */
+  function eduRowLine(r, kind) {
+    if (kind === 'inside' || kind === 'eduInside') return [extraText(r && r.school)].filter(Boolean).join(' · ');
+    return [extraText(r && r.school), extraText(r && r.major)].filter(Boolean).join(' · ');
   }
-  /* 명상·참선수행 한 줄 → '기관명 · 수행 기간' */
+  /* 명상·참선수행 한 줄 → '기관명' — 수행 기간(period)은 표시하지 않는다 */
   function medRowLine(r) {
-    return [extraText(r && r.org), extraText(r && r.period)].filter(Boolean).join(' · ');
+    return [extraText(r && r.org)].filter(Boolean).join(' · ');
   }
-  function eduLines(rows) { return (rows || []).map(eduRowLine).filter(Boolean); }
+  function eduLines(rows, kind) { return (rows || []).map(function (r) { return eduRowLine(r, kind); }).filter(Boolean); }
   function medLines(rows) { return (rows || []).map(medRowLine).filter(Boolean); }
+  /* 구형 텍스트(jeonHistory·practiceHistory)에 섞인 연도·기간(1995~1999 · 2014~2020 · 6안거)을 떼어 낸다 */
+  function stripHistPeriod(text) {
+    return String(text || '').split('\n').map(function (line) {
+      var parts = line.split(/\s*·\s*/).filter(function (p) {
+        var t = String(p || '').trim();
+        if (!t) return false;
+        if (/\d{4}/.test(t)) return false;       /* 2013 · 2014~2020 같은 연도·기간 */
+        if (/^\d+\s*안거$/.test(t)) return false; /* 6안거 */
+        t = t.replace(/\s*\d+\s*안거/g, '').trim(); /* '석남사외 6안거' → '석남사외' */
+        return !!t;
+      });
+      return parts.join(' · ');
+    }).filter(Boolean).join('\n');
+  }
   function linesText(lines) { return (lines || []).filter(Boolean).join('\n'); }
   function hasExtInfo(x) {
     return !!(x && (x.secularName || x.dharmaRank || x.angoCount || x.address ||
@@ -740,6 +755,7 @@
     getScrollHeight: getScrollHeight, scrollPageTo: scrollPageTo, onPageScroll: onPageScroll, offPageScroll: offPageScroll,
     initScrollHide: initScrollHide,
     extInfo: extInfo, eduRowLine: eduRowLine, medRowLine: medRowLine, eduLines: eduLines, medLines: medLines,
+    stripHistPeriod: stripHistPeriod,
     linesText: linesText, hasExtInfo: hasExtInfo, extraText: extraText,
     getMyAll: getMyAll, myForEdu: myForEdu, saveMyRecord: saveMyRecord, patchMyRecord: patchMyRecord
   };

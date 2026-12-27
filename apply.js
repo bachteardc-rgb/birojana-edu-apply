@@ -502,7 +502,8 @@
   }
   function telLinksHtml() {
     var L = LOCATION;
-    return '<a class="tel" href="' + B.telUri(L.tel1) + '">' + esc(L.tel1) + '</a> · <a class="tel" href="' + B.telUri(L.tel2) + '">' + esc(L.tel2) + '</a>';
+    /* [v2.6] 전화번호 뒤 점(·) 제거 — 줄바꿈으로 깔끔하게 분리 */
+    return '<a class="tel" href="' + B.telUri(L.tel1) + '">' + esc(L.tel1) + '</a><br><a class="tel" href="' + B.telUri(L.tel2) + '">' + esc(L.tel2) + '</a>';
   }
   function locationHtml() {
     var L = LOCATION;
@@ -585,7 +586,7 @@
     lines.push(JOIN_MAP.ktxLabel + ': ' + JOIN_MAP.ktxText);
     lines.push(JOIN_MAP.subwayLabel + ': ' + JOIN_MAP.subwayText);
     lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText);
-    lines.push('문의: ' + L.tel1 + ' · ' + L.tel2);
+    lines.push('문의: ' + L.tel1 + ' / ' + L.tel2);
     lines.push(mapLinksText());
     return lines.join('\n');
   }
@@ -596,7 +597,7 @@
     lines.push(JOIN_MAP.ktxLabel + ': ' + JOIN_MAP.ktxText);
     lines.push(JOIN_MAP.subwayLabel + ': ' + JOIN_MAP.subwayText);
     lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText);
-    lines.push('문의: ' + L.tel1 + ' · ' + L.tel2);
+    lines.push('문의: ' + L.tel1 + ' / ' + L.tel2);
     lines.push(mapLinksText());
     return lines.join('\n');
   }
@@ -952,14 +953,14 @@
 
   function cancelFormHtml(r) {
     var key = r.kind + ':' + r.no;
-    var paid = r.kind === 'application' && B.normStatus(r.status) === '납부';
     var h = '<div class="cancel-form" data-cancel-form="' + esc(key) + '">';
     h += '<div class="field"><label for="cancelReason">취소 사유 <span class="opt">선택</span></label><textarea class="textarea" id="cancelReason" placeholder="예: 일정이 겹쳐 참석이 어렵습니다."></textarea></div>';
     if (r.kind === 'application') {
-      h += '<div class="field"><label for="refundBank">환불받을 은행 <span class="' + (paid ? 'req' : 'opt') + '">' + (paid ? '납부 · 환불 계좌' : '선택') + '</span></label><input class="input" id="refundBank" placeholder="예: 국민은행"></div>';
+      /* [v2.6] 신청 취소는 환불 은행·계좌번호·예금주 모두 필수 */
+      h += '<div class="field"><label for="refundBank">환불받을 은행 <span class="req">필수</span></label><input class="input" id="refundBank" placeholder="예: 국민은행"><p class="field-error" id="err_refundBank" hidden></p></div>';
       h += '<div class="form-grid">' +
-        '<div class="field"><label for="refundAccount">환불받을 계좌번호</label><input class="input" id="refundAccount" inputmode="numeric" placeholder="예: 000-00-000000"></div>' +
-        '<div class="field"><label for="refundHolder">예금주</label><input class="input" id="refundHolder" placeholder="예금주 성명"></div>' +
+        '<div class="field"><label for="refundAccount">환불받을 계좌번호 <span class="req">필수</span></label><input class="input" id="refundAccount" inputmode="numeric" placeholder="예: 000-00-000000"><p class="field-error" id="err_refundAccount" hidden></p></div>' +
+        '<div class="field"><label for="refundHolder">예금주 <span class="req">필수</span></label><input class="input" id="refundHolder" placeholder="예금주 성명"><p class="field-error" id="err_refundHolder" hidden></p></div>' +
       '</div>';
     }
     h += '<div class="notice notice--amber">' + (r.kind === 'application'
@@ -1108,6 +1109,30 @@
     var kind = btn.dataset.kind, no = btn.dataset.no, source = btn.dataset.source;
     var form = btn.closest('.cancel-form');
     function fv(id) { var el = form ? form.querySelector('#' + id) : null; return el ? String(el.value || '').trim() : ''; }
+    /* [v2.6] 신청 취소 — 환불 은행·계좌번호(숫자 6자리 이상)·예금주가 비면 요청 차단 */
+    if (kind === 'application' && form) {
+      var rErrs = [];
+      function rErr(key, inputId, msg) {
+        var p = form.querySelector('#err_' + key), inp = form.querySelector('#' + inputId);
+        if (p) { p.textContent = msg; p.hidden = false; }
+        if (inp) { inp.classList.add('is-invalid'); inp.setAttribute('aria-invalid', 'true'); }
+        rErrs.push(inp || p);
+      }
+      B.$$('.field-error', form).forEach(function (p) { p.hidden = true; p.textContent = ''; });
+      B.$$('.is-invalid', form).forEach(function (x) { x.classList.remove('is-invalid'); x.removeAttribute('aria-invalid'); });
+      var rb = fv('refundBank'), ra = fv('refundAccount'), rh = fv('refundHolder');
+      if (!rb) rErr('refundBank', 'refundBank', '환불받을 은행을 입력해 주세요.');
+      if (!ra) rErr('refundAccount', 'refundAccount', '환불받을 계좌번호를 입력해 주세요.');
+      else if (B.onlyDigits(ra).length < 6) rErr('refundAccount', 'refundAccount', '환불받을 계좌번호는 숫자 6자리 이상 입력해 주세요.');
+      if (!rh) rErr('refundHolder', 'refundHolder', '예금주를 입력해 주세요.');
+      if (rErrs.length) {
+        var firstBad = rErrs[0];
+        try { if (firstBad && firstBad.scrollIntoView) firstBad.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e0) { /* 무시 */ }
+        try { if (firstBad && firstBad.focus) firstBad.focus({ preventScroll: true }); } catch (e1) { /* 무시 */ }
+        B.toast('환불받을 은행·계좌번호·예금주를 모두 입력해 주세요.', true);
+        return;
+      }
+    }
     var payload = { eduId: edu.id, reason: fv('cancelReason'), refundBank: fv('refundBank'), refundAccount: fv('refundAccount'), refundHolder: fv('refundHolder') };
     var localRec = B.myForEdu(edu.id).filter(function (r) { return r.kind === kind && r.no === no; })[0];
     if (localRec && localRec.cancelToken) payload.cancelToken = localRec.cancelToken;
@@ -1216,10 +1241,7 @@
       '<div class="field"><label for="f_birth">세납 <span class="req">필수</span></label><input class="input" id="f_birth" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 58)"><p class="field-hint">세납(歲納)은 연세를 숫자로만 적어 주세요.</p><p class="field-error" id="err_birth" hidden></p></div>' +
       '<div class="field"><label for="f_ord">법납 <span class="req">필수</span></label><input class="input" id="f_ord" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 28, 사미니계 기준)"><p class="field-hint"><b>법납은 사미니계 기준 작성</b> — 사미니계를 받으신 뒤 지난 햇수를 숫자로만 적어 주세요.</p><p class="field-warn" id="ordWarn" hidden>법납이 세납보다 많습니다. 입력하신 숫자를 한 번 더 확인해 주세요.</p><p class="field-error" id="err_ord" hidden></p></div>' +
     '</div>';
-    h += '<div class="form-grid">' +
-      '<div class="field"><label for="f_ango">안거 <span class="opt">선택</span></label><input class="input" id="f_ango" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 12)"><p class="field-hint">안거(安居) 횟수를 숫자로만 적어 주세요. 없으면 비워 두셔도 됩니다.</p><p class="field-error" id="err_ango" hidden></p></div>' +
-      '<div class="field"><label for="f_address">주소 <span class="opt">선택</span></label><input class="input" id="f_address" maxlength="200" placeholder="예: 서울시 서대문구 ○○로 12"><p class="field-error" id="err_address" hidden></p></div>' +
-    '</div>';
+    h += '<div class="field"><label for="f_ango">안거 <span class="opt">선택</span></label><input class="input" id="f_ango" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 12)"><p class="field-hint">안거(安居) 횟수를 숫자로만 적어 주세요. 없으면 비워 두셔도 됩니다.</p><p class="field-error" id="err_ango" hidden></p></div>';
     if (lodgingQs.length) h += lodgingQs.map(qFieldHtml).join('');
 
     /* ---- 학력 · 외전 / 학력 · 내전 / 명상·참선수행 (1안: + 줄 추가) ---- */
@@ -1262,29 +1284,27 @@
 
   var HIST_DEFS = {
     eduOutside: {
-      label: '학력 · 외전', addLabel: '+ 외전 1줄 추가',
+      label: '학력 · 외전', addLabel: '',
       cols: [
         { field: 'school', label: '학교명', ph: '예: ○○대학교', max: 60 },
-        { field: 'period', label: '수학 기간', ph: '예: 1995~1999', max: 40 },
-        { field: 'major', label: '비고(전공)', ph: '예: 철학과', max: 60 }
+        { field: 'major', label: '전공', ph: '예: 철학과', max: 60 }
       ]
     },
     eduInside: {
-      label: '학력 · 내전', addLabel: '+ 내전 1줄 추가',
+      label: '학력 · 내전', addLabel: '',
       cols: [
-        { field: 'school', label: '학교명', ph: '예: ○○강원', max: 60 },
-        { field: 'period', label: '수학 기간', ph: '예: 2001~2005', max: 40 },
-        { field: 'major', label: '비고(전공)', ph: '예: 대교과', max: 60 }
+        { field: 'school', label: '학교명', ph: '예: ○○강원', max: 60 }
       ]
     },
     meditationList: {
       label: '명상·참선수행', addLabel: '+ 수행 1줄 추가',
       cols: [
-        { field: 'org', label: '기관명', ph: '예: ○○선원', max: 60 },
-        { field: 'period', label: '수행 기간', ph: '예: 2010~2015', max: 40 }
+        { field: 'org', label: '기관명', ph: '예: ○○선원', max: 60 }
       ]
     }
   };
+  /* [v2.6] 외전·내전은 고정 1줄 — 줄 추가·삭제 버튼 없음 (명상·참선수행만 추가·삭제 유지) */
+  var HIST_FIXED = { eduOutside: true, eduInside: true };
   var HIST_MAX_ROWS = 10;
   var histUid = 0;
 
@@ -1300,7 +1320,7 @@
     return '<div class="hist-row" data-hist-row>' +
       '<div class="hist-row__grid hist-row__grid--' + def.cols.length + '">' + cols + '</div>' +
       '<p class="field-error" data-hist-err hidden></p>' +
-      '<div class="hist-row__foot"><button type="button" class="hist-del" data-action="hist-del" aria-label="' + esc(def.label) + ' 이 줄 삭제">삭제</button></div>' +
+      (HIST_FIXED[kind] ? '' : '<div class="hist-row__foot"><button type="button" class="hist-del" data-action="hist-del" aria-label="' + esc(def.label) + ' 이 줄 삭제">삭제</button></div>') +
     '</div>';
   }
 
@@ -1309,12 +1329,13 @@
     return '<div class="form-sec-head">' + esc(def.label) + ' <span class="opt">선택</span></div>' +
       '<div class="hist-block" data-hist-block="' + kind + '">' +
         '<div class="hist-rows" data-hist-rows="' + kind + '">' + histRowHtml(kind) + '</div>' +
-        '<button type="button" class="hist-add" data-action="hist-add" data-hist="' + kind + '">' + esc(def.addLabel) + '</button>' +
+        (HIST_FIXED[kind] ? '' : '<button type="button" class="hist-add" data-action="hist-add" data-hist="' + kind + '">' + esc(def.addLabel) + '</button>') +
       '</div>';
   }
 
   function addHistRow(kind) {
     var def = HIST_DEFS[kind]; if (!def) return;
+    if (HIST_FIXED[kind]) return;
     var box = document.querySelector('[data-hist-rows="' + kind + '"]');
     if (!box) return;
     var n = box.querySelectorAll('[data-hist-row]').length;
@@ -1341,7 +1362,7 @@
     B.toast('입력한 내용을 비웠습니다.');
   }
 
-  var HIST_FIELDS = { eduOutside: ['school', 'period', 'major'], eduInside: ['school', 'period', 'major'], meditationList: ['org', 'period'] };
+  var HIST_FIELDS = { eduOutside: ['school', 'major'], eduInside: ['school'], meditationList: ['org'] };
   /* 폼에 입력된 학력·수행 줄을 읽어 빈 줄을 뺀 배열로 돌려준다 */
   function readHistRows(form, kind) {
     var fields = HIST_FIELDS[kind];
@@ -1539,6 +1560,13 @@
       // 숫자 외 문자를 조용히 지우지 않는다 — 그대로 두고 오류를 보여 준다
       checkNumField(t.id, { emptyOk: true });
       updateOrdWarn();
+    } else if (t.id === 'refundBank' || t.id === 'refundAccount' || t.id === 'refundHolder') {
+      var cf = t.closest('.cancel-form');
+      if (cf) {
+        var pe = cf.querySelector('#err_' + t.id);
+        if (pe) { pe.hidden = true; pe.textContent = ''; }
+        t.classList.remove('is-invalid'); t.removeAttribute('aria-invalid');
+      }
     } else if (t.dataset && t.dataset.histField) {
       /* 수행이력서 줄 입력을 고치면 그 줄의 오류 표시를 지운다 */
       var row = t.closest('[data-hist-row]');
@@ -1638,7 +1666,7 @@
       else if (parseInt(angoRaw, 10) > 120) bad('ango', 'f_ango', '안거는 0~120 사이의 숫자로 입력해 주세요.');
     }
 
-    var address = val('f_address').trim();
+    /* [v2.6] 주소 입력칸 제거 — 기존 DB의 extra.address 값은 보관만 하고 새로 받지 않는다 */
 
     /* 수행이력서 1안(외전·내전·명상·참선수행)과 목표점은 선택 — 비워 두어도 제출 통과 */
     var reason = val('f_reason').trim();
@@ -1698,7 +1726,6 @@
     extra.secularName = secularName;
     extra.dharmaRank = dharmaRank;
     extra.angoCount = angoRaw;
-    extra.address = address;
     extra.eduOutside = eduOutside;
     extra.eduInside = eduInside;
     extra.meditationList = meditationList;
@@ -1706,7 +1733,7 @@
     var payload = {
       eduId: edu.id, phone: phone, dharmaName: dharmaName,
       birthYear: birthRaw, ordYear: ordRaw, temple: temple,
-      jeonHistory: B.linesText(B.eduLines(eduInside)), practiceHistory: B.linesText(B.medLines(meditationList)),
+      jeonHistory: B.linesText(B.eduLines(eduInside, 'inside')), practiceHistory: B.linesText(B.medLines(meditationList)),
       reason: reason, question: val('f_question').trim(), extra: extra,
       depositDate: depositDate, depositor: depositor,
       idempotencyKey: 'idem-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)
