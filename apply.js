@@ -56,6 +56,11 @@
       state.ui.filter = b.dataset.filter;
       renderList();
     });
+    /* 하단 고정 CTA 바는 .app-shell 의 고정 슬롯(상세 밖)이라 여기서 따로 받는다 */
+    var cta = $('ctaBar');
+    if (cta) cta.addEventListener('click', function (e) {
+      if (e.target.closest('[data-action="cta-main"]')) { e.preventDefault(); handleCtaMain(); }
+    });
     els.grid.addEventListener('click', onGridClick);
     els.grid.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -71,10 +76,11 @@
     els.detail.addEventListener('focusout', onDetailBlur);
     els.detail.addEventListener('submit', onDetailSubmit);
 
-    window.addEventListener('popstate', function () { route(); window.scrollTo(0, 0); });
+    window.addEventListener('popstate', function () { route(); B.scrollPageTo(0); });
     window.addEventListener('resize', function () { updateStickyMetrics(); updateCtaBar(); });
     window.addEventListener('bea:comfort', function () { updateStickyMetrics(); setTimeout(updateCtaBar, 0); });
-    window.addEventListener('scroll', function () {
+    /* 모바일은 .app-scroll 내부 스크롤, PC는 window — 둘 다 같은 처리로 듣는다 */
+    B.onPageScroll(function () {
       if (ctaTicking) return;
       ctaTicking = true;
       requestAnimationFrame(function () { ctaTicking = false; updateCtaBar(); });
@@ -140,7 +146,7 @@
     history.pushState(null, '', '/?edu=' + encodeURIComponent(id));
     state.eduId = id;
     renderDetail();
-    window.scrollTo(0, 0);
+    B.scrollPageTo(0);
   }
 
   function goList() {
@@ -148,7 +154,7 @@
     state.eduId = null;
     history.pushState(null, '', '/');
     route();
-    window.scrollTo(0, 0);
+    B.scrollPageTo(0);
   }
 
   function currentEdu() {
@@ -189,7 +195,7 @@
       nodes.forEach(function (el) {
         if (el.classList.contains('is-in')) return;
         var r = el.getBoundingClientRect();
-        if (r.top < window.innerHeight * 0.94 && r.bottom > 0) el.classList.add('is-in');
+        if (r.top < B.getViewportHeight() * 0.94 && r.bottom > 0) el.classList.add('is-in');
       });
     }
     revealObserver = new IntersectionObserver(function (entries) {
@@ -223,10 +229,19 @@
 
   function initScrollSpy() {
     if (spyObserver) { spyObserver.disconnect(); spyObserver = null; }
-    if (spyScrollHandler) { window.removeEventListener('scroll', spyScrollHandler); spyScrollHandler = null; }
+    if (spyScrollHandler) { B.offPageScroll(spyScrollHandler); spyScrollHandler = null; }
     var tabs = B.$$('#secTabs [data-tab-target]');
-    var secs = tabs.map(function (t) { return $(t.dataset.tabTarget); }).filter(Boolean);
+    /* 한 탭이 여러 구간을 맡을 수 있다 — '안내' 탭 = 교육 안내(#sec-info) + 강좌·수행 일정(#sec-schedule[data-tab-group="sec-info"]) */
+    var secs = [];
+    tabs.forEach(function (t) {
+      var primary = $(t.dataset.tabTarget);
+      if (primary) secs.push(primary);
+      B.$$('[data-tab-group="' + t.dataset.tabTarget + '"]').forEach(function (g) {
+        if (g !== primary) secs.push(g);
+      });
+    });
     if (!secs.length) return;
+    function ownerOf(secEl) { return secEl.getAttribute('data-tab-group') || secEl.id; }
 
     function setActive(id) {
       if (state.ui.lookupOpen) return;
@@ -242,14 +257,15 @@
       if (state.ui.lookupOpen) return;
       var tb = $('secTabs');
       var hh = (tb ? tb.offsetHeight : 0);
-      var y = window.scrollY + hh + 24;
-      var cur = secs[0].id;
+      var st = B.getScrollTop();
+      var y = st + hh + 24;
+      var cur = secs[0];
       secs.forEach(function (s) {
-        var top = s.getBoundingClientRect().top + window.scrollY;
-        if (top <= y) cur = s.id;
+        var top = s.getBoundingClientRect().top + st;
+        if (top <= y) cur = s;
       });
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 6) cur = secs[secs.length - 1].id;
-      setActive(cur);
+      if (B.getViewportHeight() + st >= B.getScrollHeight() - 6) cur = secs[secs.length - 1];
+      setActive(ownerOf(cur));
     }
 
     var ticking = false;
@@ -258,16 +274,16 @@
       ticking = true;
       requestAnimationFrame(function () { ticking = false; runSpy(); });
     };
-    window.addEventListener('scroll', spyScrollHandler, { passive: true });
+    B.onPageScroll(spyScrollHandler, { passive: true });
 
-    if (!('IntersectionObserver' in window)) { setActive(secs[0].id); return; }
+    if (!('IntersectionObserver' in window)) { setActive(ownerOf(secs[0])); return; }
     var tb = $('secTabs');
     var offset = (tb ? tb.offsetHeight : 0);
     spyObserver = new IntersectionObserver(function () { runSpy(); }, {
       root: null, rootMargin: '-' + Math.round(offset + 4) + 'px 0px -56% 0px', threshold: 0
     });
     secs.forEach(function (s) { spyObserver.observe(s); });
-    setActive(secs[0].id);
+    setActive(ownerOf(secs[0]));
     runSpy();
   }
 
@@ -405,6 +421,164 @@
   function infoRow(label, valueHtml) {
     return '<div class="info-row"><dt>' + esc(label) + '</dt><dd>' + valueHtml + '</dd></div>';
   }
+
+  /* 오시는 길 — 검증된 공식 위치 정보만 사용 (2026-12-27 확인: 카카오 place_id 11059692 · cosmicbuddha.kr) */
+  var LOCATION = {
+    name: '비로자나국제선원',
+    addrRoad: '서울시 서대문구 홍제내길 42',
+    addrFull: '(03642) 서울시 서대문구 홍제내길 42 (홍제동 361-6)',
+    lat: '37.584398', lng: '126.936399',
+    tel1: '02-6012-1731', tel2: '010-9674-5063',
+    kakao: 'https://place.map.kakao.com/11059692',
+    route: 'https://map.kakao.com/link/to/' + encodeURIComponent('비로자나국제선원') + ',37.584398,126.936399',
+    naver: 'https://map.naver.com/p/search/' + encodeURIComponent('비로자나국제선원'),
+    google: 'https://maps.google.com/?cid=3780835659905381526',
+    embed: 'https://www.openstreetmap.org/export/embed.html?bbox=126.9314,37.5814,126.9414,37.5874&layer=mapnik&marker=37.584398,126.936399'
+  };
+  function transitRow(label, html) {
+    return '<div class="loc-transit__row"><dt>' + esc(label) + '</dt><dd>' + html + '</dd></div>';
+  }
+  /* 오시는 길 대중교통 — 사용자 제공 공식 원문 그대로 (2026-12-27 #39093 확정) */
+  var JOIN_MAP = {
+    ktxLabel: 'KTX 이용 시',
+    ktxText: '서울역버스환승센터(6번승강장) → 702A, 702B, 703, 708, 752 탑승 → 홍제역 하차 (20분 소요)\n→ 홍제역 3번출구에서 초록색 마을버스 9번(대)(서대문09) 탑승 → 가산빌라 하차 (10분 소요) → 버스 진행 반대방향 20m',
+    subwayLabel: '지하철 이용 시',
+    subwayText: '3호선 홍제역 3번출구에서 초록색 마을버스 9번(대)(서대문09) 탑승 → 가산빌라 하차 (10분 소요) → 버스 진행 반대방향 20m',
+    parkingLabel: '주차',
+    parkingText: '주차가 어려우니 가급적 대중교통을 이용해 주세요. 부득이 주차가 필요하신 경우 전화로 별도 연락해 주세요.'
+  };
+  var JOIN_BOLD_TOKENS = ['서울역버스환승센터(6번승강장)', '702A, 702B, 703, 708, 752', '3호선 홍제역 3번출구', '홍제역 3번출구', '초록색 마을버스 9번(대)(서대문09)', '가산빌라', '버스 진행 반대방향 20m', '홍제역'];
+  function joinMapBold(text) {
+    var tokens = JOIN_BOLD_TOKENS.slice().sort(function (a, b) { return b.length - a.length; }).map(function (t) {
+      return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    });
+    var re = new RegExp('(' + tokens.join('|') + ')', 'g');
+    return esc(text).split('\n').map(function (line) { return line.replace(re, '<b>$1</b>'); }).join('<br>');
+  }
+  /* 주소 복사 · 카카오맵 · 길찾기 · 네이버지도 버튼 4개 (오시는 길 섹션·참가 안내 카드 공용) */
+  function locButtonsHtml() {
+    var L = LOCATION;
+    return '<button type="button" class="btn btn--ghost loc-btn" data-action="copy-address" data-address="' + esc(L.addrRoad) + '">주소 복사</button>' +
+      '<a class="btn btn--ghost loc-btn" href="' + esc(L.kakao) + '" target="_blank" rel="noopener">카카오맵</a>' +
+      '<a class="btn loc-btn loc-btn--rose" href="' + esc(L.route) + '" target="_blank" rel="noopener">길찾기</a>' +
+      '<a class="btn btn--ghost loc-btn" href="' + esc(L.naver) + '" target="_blank" rel="noopener">네이버지도</a>';
+  }
+  function telLinksHtml() {
+    var L = LOCATION;
+    return '<a class="tel" href="' + B.telUri(L.tel1) + '">' + esc(L.tel1) + '</a> · <a class="tel" href="' + B.telUri(L.tel2) + '">' + esc(L.tel2) + '</a>';
+  }
+  function locationHtml() {
+    var L = LOCATION;
+    var h = '';
+    h += '<h2 class="sec-label" id="locationTitle">LOCATION · 오시는 길</h2>';
+    h += '<h3 class="location-name">' + esc(L.name) + '</h3>';
+    h += '<button type="button" class="copy-big loc-copy-btn" data-action="copy-location">오시는 길 복사</button>';
+    h += '<div class="location-map"><iframe src="' + esc(L.embed) + '" loading="lazy" title="비로자나국제선원 지도" referrerpolicy="no-referrer-when-downgrade"></iframe></div>';
+    h += '<div class="location-addr">' +
+      '<p class="location-addr__label">주소</p>' +
+      '<p class="location-addr__text">' + esc(L.addrFull) + '</p>' +
+      '<p class="location-addr__tel"><b>전화</b> ' + telLinksHtml() + '</p>' +
+      '<p class="location-addr__map"><a class="link" href="' + esc(L.google) + '" target="_blank" rel="noopener">구글지도에서 보기</a></p>' +
+    '</div>';
+    h += '<div class="location-actions">' + locButtonsHtml() + '</div>';
+    h += '<div class="location-transit"><div class="loc-transit__title">대중교통 안내</div><dl class="loc-transit__list">';
+    h += transitRow(JOIN_MAP.ktxLabel, joinMapBold(JOIN_MAP.ktxText));
+    h += transitRow(JOIN_MAP.subwayLabel, joinMapBold(JOIN_MAP.subwayText));
+    h += transitRow(JOIN_MAP.parkingLabel, esc(JOIN_MAP.parkingText) + '<br>' + telLinksHtml());
+    h += transitRow('전화', telLinksHtml());
+    h += '</dl></div>';
+    return h;
+  }
+
+  /* --------------------------------------------------------------------------
+     조사선과 마음수행 — 신청 완료·조회 화면의 '참가 전 꼭 확인해 주세요' (+ 오시는 길)
+     다른 교육에는 조사선 문구가 뜨지 않게 교육 id·제목으로 분리
+     -------------------------------------------------------------------------- */
+  function isJosaseon(edu) {
+    if (!edu) return false;
+    var id = String(edu.id || '').toLowerCase(), title = String(edu.title || '');
+    return id.indexOf('josaseon') !== -1 || title.indexOf('조사선') !== -1;
+  }
+  var JOIN_NOTICE = {
+    title: '참가 전 꼭 확인해 주세요',
+    intro: '2월 26일(금) <조사선과 마음수행>이 시작됩니다. 아래 내용을 미리 숙지해 주시기 바랍니다.',
+    items: [
+      '2월 26일(금) 오전 8시 10분까지 비로자나국제선원(서울시 서대문구 홍제내길 42)으로 도착해 주세요.',
+      '개인 물품은 지하 교육관에 두시고, 가사와 두루마기를 착용한 뒤 3층 법당에 착석해 주세요.',
+      '화장실은 비구니 스님은 2층·3층, 비구 스님은 1층을 이용해 주세요.',
+      '주차는 개인별로 안내해 드린 장소에 주차해 주세요.',
+      '개인 세면도구(칫솔, 수건, 목욕용품)를 지참해 주세요.',
+      '가능하시면 개인 텀블러나 컵을 사용해 주세요.',
+      '이불·요·베개에는 본인 법명을 견출지에 적어 붙이고 사용해 주세요. (숙식 시)',
+      '예불과 마지는 죽비로 합니다.'
+    ],
+    closing: '그 외 궁금한 점이 있으시면 문의해 주세요. 2월 26일(금) 반갑게 뵙겠습니다.'
+  };
+  function mapLinksText() {
+    var L = LOCATION;
+    return '지도 — 카카오맵: ' + L.kakao + ' / 길찾기: ' + L.route + ' / 네이버지도: ' + L.naver + ' / 구글지도: ' + L.google;
+  }
+  function joinNoticeHtml(edu) {
+    if (!isJosaseon(edu)) return '';
+    var L = LOCATION;
+    var h = '<section class="join-card" role="region" aria-label="' + esc(JOIN_NOTICE.title) + '">';
+    h += '<h3 class="join-card__title">' + esc(JOIN_NOTICE.title) + '</h3>';
+    h += '<button type="button" class="copy-big join-copy-btn" data-action="copy-join-notice">안내 전체 복사</button>';
+    h += '<p class="join-card__intro">' + esc(JOIN_NOTICE.intro) + '</p>';
+    h += '<ol class="join-list">' + JOIN_NOTICE.items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol>';
+    h += '<p class="join-card__closing">' + esc(JOIN_NOTICE.closing) + '</p>';
+    h += '<div class="join-map">';
+    h += '<h4 class="join-map__title">오시는 길</h4>';
+    h += '<p class="join-map__addr">' + esc(L.addrFull) + '</p>';
+    h += '<dl class="join-map__list">';
+    h += '<div class="join-map__row"><dt>' + esc(JOIN_MAP.ktxLabel) + '</dt><dd>' + joinMapBold(JOIN_MAP.ktxText) + '</dd></div>';
+    h += '<div class="join-map__row"><dt>' + esc(JOIN_MAP.subwayLabel) + '</dt><dd>' + joinMapBold(JOIN_MAP.subwayText) + '</dd></div>';
+    h += '<div class="join-map__row"><dt>' + esc(JOIN_MAP.parkingLabel) + '</dt><dd>' + esc(JOIN_MAP.parkingText) + ' ' + telLinksHtml() + '</dd></div>';
+    h += '</dl>';
+    h += '<div class="location-actions join-map__actions">' + locButtonsHtml() + '</div>';
+    h += '<p class="join-map__tel"><b>문의</b> ' + telLinksHtml() + '</p>';
+    h += '</div></section>';
+    return h;
+  }
+  /* 안내 복사 — 참가 안내(1~8번) + 오시는 길(주소·KTX·지하철·주차·전화) + 지도 링크를 한 번에 */
+  function joinNoticeCopyText() {
+    var L = LOCATION;
+    var lines = ['[' + JOIN_NOTICE.title + ']', JOIN_NOTICE.intro, ''];
+    JOIN_NOTICE.items.forEach(function (t, i) { lines.push((i + 1) + '. ' + t); });
+    lines.push('', JOIN_NOTICE.closing, '', '<오시는 길 — ' + L.name + '>', L.addrFull);
+    lines.push(JOIN_MAP.ktxLabel + ': ' + JOIN_MAP.ktxText);
+    lines.push(JOIN_MAP.subwayLabel + ': ' + JOIN_MAP.subwayText);
+    lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText + ' (' + L.tel1 + ' · ' + L.tel2 + ')');
+    lines.push('문의: ' + L.tel1 + ' · ' + L.tel2);
+    lines.push(mapLinksText());
+    return lines.join('\n');
+  }
+  /* 오시는 길 복사 — 주소·KTX·지하철·주차·전화 + 지도 링크 */
+  function locationCopyText() {
+    var L = LOCATION;
+    var lines = ['[오시는 길] ' + L.name, L.addrFull];
+    lines.push(JOIN_MAP.ktxLabel + ': ' + JOIN_MAP.ktxText);
+    lines.push(JOIN_MAP.subwayLabel + ': ' + JOIN_MAP.subwayText);
+    lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText + ' (' + L.tel1 + ' · ' + L.tel2 + ')');
+    lines.push('전화: ' + L.tel1 + ' · ' + L.tel2);
+    lines.push(mapLinksText());
+    return lines.join('\n');
+  }
+  /* 교육 안내 표의 '일정' 행: 2027. 02. 26 (금) 08:30 ~ 02. 28 (일) 16:00 · 2박 3일 (앞의 02.26 중복 표기 없앰) */
+  function scheduleValueHtml(edu) {
+    var s = B.parseYmd(edu.startDate), e = B.parseYmd(edu.endDate) || s;
+    if (!s) return '';
+    function ymd(d, withYear) {
+      return (withYear ? d.getFullYear() + '. ' : '') + B.pad2(d.getMonth() + 1) + '. ' + B.pad2(d.getDate()) + ' (' + B.weekdayKo(d) + ')';
+    }
+    var sameYear = s.getFullYear() === e.getFullYear();
+    var st = edu.startTime || '', et = edu.endTime || '';
+    var nights = Math.round((new Date(e.getFullYear(), e.getMonth(), e.getDate()) - new Date(s.getFullYear(), s.getMonth(), s.getDate())) / 86400000);
+    var nightText = nights <= 0 ? '당일' : (nights + '박 ' + (nights + 1) + '일');
+    var a = ymd(s, true) + (st ? ' ' + st : '');
+    var b = ymd(e, !sameYear) + (et ? ' ' + et : '');
+    return '<span class="nowrap">' + esc(a) + '</span> ~ <span class="nowrap">' + esc(b) + '</span> · ' + esc(nightText);
+  }
   function kvRow(label, valueHtml, isHtml) {
     return '<div class="done-kv__row"><b>' + esc(label) + '</b><span>' + (isHtml ? String(valueHtml || '') : esc(valueHtml)) + '</span></div>';
   }
@@ -459,10 +633,9 @@
     var lc = lookupBadgeCount(edu.id);
     var h = '';
 
-    // ---- 상단 고정 섹션 이동 탭 바 (1줄 가로 스크롤)
+    // ---- 상단 고정 섹션 이동 탭 바 (1줄 · 5칸: 안내·강사·입금·신청·조회·취소 — 교육 안내와 일정표를 '안내' 하나로 통합)
     h += '<nav class="sec-tabs" id="secTabs" aria-label="교육 안내 빠른 이동"><div class="sec-tabs__inner">';
     h += '<button type="button" class="sec-tab" data-tab-target="sec-info">안내</button>';
-    if (hasProgram) h += '<button type="button" class="sec-tab" data-tab-target="sec-schedule">일정</button>';
     if (hasTeacher) h += '<button type="button" class="sec-tab" data-tab-target="sec-teacher">강사</button>';
     h += '<button type="button" class="sec-tab" data-tab-target="sec-pay">입금</button>';
     h += '<button type="button" class="sec-tab sec-tab--apply" data-tab-target="sec-apply"' + (view.canApply ? '' : ' disabled') + '>' + esc(applyTabLabel(edu, view)) + '</button>';
@@ -499,7 +672,7 @@
     h += '<section class="body-sec" id="sec-info" data-sec data-reveal>';
     h += '<h2 class="sec-label">GUIDANCE · 교육 안내</h2>';
     h += '<dl class="info-grid">';
-    h += infoRow('일정', '<span class="nowrap">' + esc(r.big) + '</span> <span class="nowrap">' + esc(r.yearText) + '</span> · <span class="nowrap">' + esc(r.startLine) + '</span> ~ <span class="nowrap">' + esc(r.endLine) + '</span> · ' + esc(r.nightText));
+    h += infoRow('일정', scheduleValueHtml(edu));
     if (edu.target) h += infoRow('대상', esc(edu.target));
     h += infoRow('정원', view.isFull
       ? ('정원(' + view.cap + '명)이 마감되어 지금은 대기자로 접수됩니다.')
@@ -521,9 +694,9 @@
     if (hasPoster && edu.intro) h += '<p class="intro intro--insec">' + esc(edu.intro) + '</p>';
     h += '</section>';
 
-    // ---- ② 일정
+    // ---- ② 강좌·수행 일정 (상단 탭은 '안내' 하나로 통합 — 이 구간도 '안내' 탭 구간으로 친다)
     if (hasProgram) {
-      h += '<section class="body-sec" id="sec-schedule" data-sec data-reveal>';
+      h += '<section class="body-sec" id="sec-schedule" data-sec data-tab-group="sec-info" data-reveal>';
       h += '<h2 class="sec-label">PROGRAM · 강좌 및 수행 일정</h2>';
       var n = 0;
       edu.program.forEach(function (day, di) {
@@ -565,6 +738,11 @@
     h += '<section class="apply-wrap" id="sec-apply" data-sec aria-label="신청서 작성"><div class="card form-card" id="formCard" data-reveal>' + formCardHtml(edu, qs, view) + '</div></section>';
     h += '</div>';
 
+    // ---- ⑤-1 오시는 길 (신청서 바로 아래 · 푸터 위)
+    h += '<div class="wrap wrap--narrow detail-location-wrap">';
+    h += '<section class="location-sec" id="sec-location" aria-labelledby="locationTitle"><div class="card form-card location-card" data-reveal>' + locationHtml() + '</div></section>';
+    h += '</div>';
+
     // ---- ⑥ 조회·취소 전용 화면 (상단 탭에서 열림)
     h += '<div class="lookup-view" id="lookupView" hidden role="dialog" aria-modal="true" aria-labelledby="lookupViewTitle">' +
       '<div class="lookup-view__bar"><div class="wrap wrap--narrow lookup-view__barrow">' +
@@ -574,11 +752,7 @@
       '<div class="wrap wrap--narrow lookup-view__body"><div class="card my-panel" id="myPanel">' + lookupPanelHtml(edu) + '</div></div>' +
     '</div>';
 
-    // ---- ⑦ 하단 고정 CTA 바 (왼쪽 상태 1줄 + 오른쪽 주 버튼 1개)
-    h += '<div class="cta-bar" id="ctaBar" hidden><div class="cta-bar__inner">' +
-      '<span class="cta-bar__status" id="ctaStatus"></span>' +
-      '<button type="button" class="btn cta-bar__btn" id="ctaBtn" data-action="cta-main"></button>' +
-    '</div></div>';
+    // 하단 고정 CTA 바(#ctaBar)는 index.html 의 .app-shell 고정 슬롯에 있음 (재렌더해도 그대로 유지)
 
     return h;
   }
@@ -733,6 +907,8 @@
     }
     if (state.ui.cancelFor === key) h += cancelFormHtml(r);
     h += '</div>';
+    /* 본 신청(미확인·납부·미납)이면 참가 안내 + 오시는 길을 함께 보여 준다 (취소·대기 제외) */
+    if (r.kind === 'application' && active) h += joinNoticeHtml(edu);
     return h;
   }
 
@@ -967,6 +1143,8 @@
     }
     var waitMode = view.isFull;
     var today = B.todayStr();
+    var lodgingQs = qs.filter(isLodgingQuestion);
+    var otherQs = qs.filter(function (q) { return !isLodgingQuestion(q); });
     var h = '';
     h += '<div class="form-title">' + (waitMode ? '대기 신청서 작성' : '신청서 작성') + '</div>';
     h += '<p class="form-sub">' + (waitMode
@@ -980,7 +1158,12 @@
     h += applyPayHtml(edu, view);
     h += '<form id="applyForm" novalidate autocomplete="on">';
 
+    /* ---- 신청자 정보 (수행이력서 기본 칸) ---- */
     h += '<div class="form-sec-head">신청자 정보</div>';
+    h += '<div class="form-grid">' +
+      '<div class="field"><label for="f_dharma">법명 <span class="req">필수</span></label><input class="input" id="f_dharma" maxlength="30" placeholder="예: 묘안"><p class="field-error" id="err_dharma" hidden></p></div>' +
+      '<div class="field"><label for="f_secular">성명(속명) <span class="opt">선택</span></label><input class="input" id="f_secular" maxlength="30" placeholder="예: 홍길동"><p class="field-error" id="err_secular" hidden></p></div>' +
+    '</div>';
     h += '<div class="field">' +
       '<label for="f_phone">휴대전화 번호 <span class="req">필수</span></label>' +
       '<input class="input" id="f_phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" value="010-" placeholder="010-1234-5678">' +
@@ -988,25 +1171,39 @@
       '<p class="field-error" id="err_phone" hidden></p>' +
     '</div>';
     h += '<div class="form-grid">' +
-      '<div class="field"><label for="f_dharma">법명 <span class="req">필수</span></label><input class="input" id="f_dharma" maxlength="30" placeholder="예: 묘안"><p class="field-error" id="err_dharma" hidden></p></div>' +
       '<div class="field"><label for="f_temple">소속 <span class="req">필수</span></label><input class="input" id="f_temple" maxlength="60" placeholder="청련사 / ○○대학교 / ○○복지관"><p class="field-hint">재적사찰, 학교, 기관 등 해당하는 곳을 적어 주세요.</p><p class="field-error" id="err_temple" hidden></p></div>' +
+      '<div class="field"><label for="f_rank">법계 <span class="opt">선택</span></label><input class="input" id="f_rank" maxlength="30" placeholder="예: 비구니"><p class="field-hint">사미·사미니계 / 비구·비구니계 등</p><p class="field-error" id="err_rank" hidden></p></div>' +
     '</div>';
     h += '<div class="form-grid">' +
       '<div class="field"><label for="f_birth">세납 <span class="req">필수</span></label><input class="input" id="f_birth" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 58)"><p class="field-hint">세납(歲納)은 연세를 숫자로만 적어 주세요.</p><p class="field-error" id="err_birth" hidden></p></div>' +
       '<div class="field"><label for="f_ord">법납 <span class="req">필수</span></label><input class="input" id="f_ord" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 28, 사미니계 기준)"><p class="field-hint"><b>법납은 사미니계 기준 작성</b> — 사미니계를 받으신 뒤 지난 햇수를 숫자로만 적어 주세요.</p><p class="field-warn" id="ordWarn" hidden>법납이 세납보다 많습니다. 입력하신 숫자를 한 번 더 확인해 주세요.</p><p class="field-error" id="err_ord" hidden></p></div>' +
     '</div>';
+    h += '<div class="form-grid">' +
+      '<div class="field"><label for="f_ango">안거 <span class="opt">선택</span></label><input class="input" id="f_ango" type="text" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 12)"><p class="field-hint">안거(安居) 횟수를 숫자로만 적어 주세요. 없으면 비워 두셔도 됩니다.</p><p class="field-error" id="err_ango" hidden></p></div>' +
+      '<div class="field"><label for="f_address">주소 <span class="opt">선택</span></label><input class="input" id="f_address" maxlength="200" placeholder="예: 서울시 서대문구 ○○로 12"><p class="field-error" id="err_address" hidden></p></div>' +
+    '</div>';
+    h += '<div class="field">' +
+      '<div class="field-label" id="ordYearLbl">수계년도 <span class="opt">선택</span></div>' +
+      '<div class="form-grid" role="group" aria-labelledby="ordYearLbl">' +
+        '<div class="field"><label for="f_ordSamini">사미·사미니계</label><input class="input" id="f_ordSamini" type="text" inputmode="numeric" maxlength="4" placeholder="4자리 숫자 (예: 1998)"><p class="field-error" id="err_ordSamini" hidden></p></div>' +
+        '<div class="field"><label for="f_ordBhikkhu">비구·비구니계</label><input class="input" id="f_ordBhikkhu" type="text" inputmode="numeric" maxlength="4" placeholder="4자리 숫자 (예: 2004)"><p class="field-error" id="err_ordBhikkhu" hidden></p></div>' +
+      '</div>' +
+    '</div>';
+    if (lodgingQs.length) h += lodgingQs.map(qFieldHtml).join('');
 
-    h += '<div class="form-sec-head">수행 이력</div>';
-    h += '<div class="field"><label for="f_jeon">내전 이력 <span class="opt">선택</span></label><textarea class="textarea" id="f_jeon" maxlength="1000" placeholder="은사, 강원·율원·선원 등에서 공부하신 이력을 적어 주세요."></textarea></div>';
-    h += '<div class="field"><label for="f_practice">선방이나 수행이력 <span class="opt">선택</span></label><textarea class="textarea" id="f_practice" maxlength="1000" placeholder="안거·정진·수행 경험을 적어 주세요."></textarea></div>';
+    /* ---- 학력 · 외전 / 학력 · 내전 / 명상·참선수행 (1안: + 줄 추가) ---- */
+    h += histSectionHtml('eduOutside');
+    h += histSectionHtml('eduInside');
+    h += histSectionHtml('meditationList');
 
+    /* ---- 신청 내용 ---- */
     h += '<div class="form-sec-head">신청 내용</div>';
-    h += '<div class="field"><label for="f_reason">교육 신청이유 <span class="req">필수</span></label><textarea class="textarea" id="f_reason" maxlength="2000" placeholder="이번 강좌에 신청하시는 이유를 적어 주세요."></textarea><p class="field-error" id="err_reason" hidden></p></div>';
-    h += '<div class="field"><label for="f_question">질문 <span class="opt">선택</span></label><textarea class="textarea" id="f_question" maxlength="2000" placeholder="강사님께 묻고 싶은 점이 있으면 적어 주세요."></textarea></div>';
+    h += '<div class="field"><label for="f_reason">이번 &lt;조사선과 마음수행&gt;을 통해 얻고 싶은 본인의 목표점은? <span class="req">필수</span></label><textarea class="textarea" id="f_reason" maxlength="2000" placeholder="예: 조사선의 가르침을 일상 수행에 어떻게 적용할지 배우고 싶습니다."></textarea><p class="field-error" id="err_reason" hidden></p></div>';
+    h += '<div class="field"><label for="f_question">강사님께 질문 <span class="opt">선택</span></label><textarea class="textarea" id="f_question" maxlength="2000" placeholder="강사님께 묻고 싶은 점이 있으면 적어 주세요."></textarea></div>';
 
-    if (qs.length) {
+    if (otherQs.length) {
       h += '<div class="form-sec-head">추가 문항</div>';
-      h += qs.map(qFieldHtml).join('');
+      h += otherQs.map(qFieldHtml).join('');
     }
 
     if (!waitMode) {
@@ -1023,6 +1220,114 @@
     '</div>';
     h += '</form>';
     return h;
+  }
+
+  /* ==========================================================================
+     수행이력서(1안) — 학력·외전 / 학력·내전 / 명상·참선수행 (+ 줄 추가)
+     ========================================================================== */
+  function isLodgingQuestion(q) {
+    return q && (q.id === 'q1' || String(q.label || '').indexOf('숙식') !== -1);
+  }
+
+  var HIST_DEFS = {
+    eduOutside: {
+      label: '학력 · 외전', addLabel: '+ 외전 1줄 추가',
+      cols: [
+        { field: 'school', label: '학교명', ph: '예: ○○대학교', max: 60 },
+        { field: 'period', label: '수학 기간', ph: '예: 1995~1999', max: 40 },
+        { field: 'major', label: '비고(전공)', ph: '예: 철학과', max: 60 }
+      ]
+    },
+    eduInside: {
+      label: '학력 · 내전', addLabel: '+ 내전 1줄 추가',
+      cols: [
+        { field: 'school', label: '학교명', ph: '예: ○○강원', max: 60 },
+        { field: 'period', label: '수학 기간', ph: '예: 2001~2005', max: 40 },
+        { field: 'major', label: '비고(전공)', ph: '예: 대교과', max: 60 }
+      ]
+    },
+    meditationList: {
+      label: '명상·참선수행', addLabel: '+ 수행 1줄 추가',
+      cols: [
+        { field: 'org', label: '기관명', ph: '예: ○○선원', max: 60 },
+        { field: 'period', label: '수행 기간', ph: '예: 2010~2015', max: 40 }
+      ]
+    }
+  };
+  var HIST_MAX_ROWS = 10;
+  var histUid = 0;
+
+  function histRowHtml(kind) {
+    var def = HIST_DEFS[kind]; if (!def) return '';
+    histUid += 1;
+    var uid = histUid;
+    var cols = def.cols.map(function (c) {
+      var id = 'h_' + kind + '_' + uid + '_' + c.field;
+      return '<div class="field"><label for="' + id + '">' + esc(c.label) + '</label>' +
+        '<input class="input" id="' + id + '" data-hist-field="' + c.field + '" maxlength="' + c.max + '" placeholder="' + esc(c.ph) + '" autocomplete="off"></div>';
+    }).join('');
+    return '<div class="hist-row" data-hist-row>' +
+      '<div class="hist-row__grid hist-row__grid--' + def.cols.length + '">' + cols + '</div>' +
+      '<div class="hist-row__foot"><button type="button" class="hist-del" data-action="hist-del" aria-label="' + esc(def.label) + ' 이 줄 삭제">삭제</button></div>' +
+    '</div>';
+  }
+
+  function histSectionHtml(kind) {
+    var def = HIST_DEFS[kind]; if (!def) return '';
+    return '<div class="form-sec-head">' + esc(def.label) + ' <span class="opt">선택</span></div>' +
+      '<div class="hist-block" data-hist-block="' + kind + '">' +
+        '<div class="hist-rows" data-hist-rows="' + kind + '">' + histRowHtml(kind) + '</div>' +
+        '<button type="button" class="hist-add" data-action="hist-add" data-hist="' + kind + '">' + esc(def.addLabel) + '</button>' +
+      '</div>';
+  }
+
+  function addHistRow(kind) {
+    var def = HIST_DEFS[kind]; if (!def) return;
+    var box = document.querySelector('[data-hist-rows="' + kind + '"]');
+    if (!box) return;
+    var n = box.querySelectorAll('[data-hist-row]').length;
+    if (n >= HIST_MAX_ROWS) { B.toast('한 칸당 최대 ' + HIST_MAX_ROWS + '줄까지 추가할 수 있습니다.', true); return; }
+    box.insertAdjacentHTML('beforeend', histRowHtml(kind));
+    var rows = box.querySelectorAll('[data-hist-row]');
+    var last = rows[rows.length - 1];
+    if (!last) return;
+    var first = last.querySelector('input');
+    try { last.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); } catch (e) { /* 무시 */ }
+    if (first) { try { first.focus({ preventScroll: true }); } catch (e2) { /* 무시 */ } }
+  }
+
+  function delHistRow(row) {
+    if (!row || !row.parentNode) return;
+    var box = row.parentNode;
+    var rows = box.querySelectorAll('[data-hist-row]');
+    if (rows.length > 1) {
+      box.removeChild(row);
+      return;
+    }
+    /* 마지막 한 줄은 칸을 없애지 않고 입력 내용만 비운다 */
+    B.$$('input', row).forEach(function (inp) { inp.value = ''; });
+    B.toast('입력한 내용을 비웠습니다.');
+  }
+
+  var HIST_FIELDS = { eduOutside: ['school', 'period', 'major'], eduInside: ['school', 'period', 'major'], meditationList: ['org', 'period'] };
+  /* 폼에 입력된 학력·수행 줄을 읽어 빈 줄을 뺀 배열로 돌려준다 */
+  function readHistRows(form, kind) {
+    var fields = HIST_FIELDS[kind];
+    if (!fields) return [];
+    var box = form.querySelector('[data-hist-rows="' + kind + '"]');
+    if (!box) return [];
+    var out = [];
+    B.$$('[data-hist-row]', box).forEach(function (row) {
+      var o = {};
+      var any = false;
+      fields.forEach(function (f) {
+        var inp = row.querySelector('[data-hist-field="' + f + '"]');
+        o[f] = inp ? String(inp.value || '').trim() : '';
+        if (o[f]) any = true;
+      });
+      if (any) out.push(o);
+    });
+    return out;
   }
 
   /* 완료 화면: 원형 도장 대신 인라인 SVG 체크 아이콘 + 가로 한 줄 도장 배지 (큰 글씨에서도 깨지지 않음) */
@@ -1054,6 +1359,7 @@
       h += kvRow('상태', '<span class="badge badge--amber">대기 ' + r.waitOrder + '번</span>', true);
     }
     h += '</div>';
+    if (!isWait) h += joinNoticeHtml(edu);
     h += '<div class="done-actions">' +
       '<button type="button" class="btn" data-action="open-lookup">조회·취소 열기</button>' +
       '<button type="button" class="btn btn--ghost" data-action="scroll-top">교육 안내로 돌아가기</button>' +
@@ -1100,30 +1406,42 @@
     if (!a) return;
     var act = a.dataset.action;
     if (act === 'go-list') { e.preventDefault(); goList(); }
-    else if (act === 'cta-main') {
-      var bar = $('ctaBar');
-      if (bar && bar.dataset.mode === 'submit') {
-        var af = $('applyForm');
-        if (af) { if (af.requestSubmit) af.requestSubmit(); else { var sb = $('submitBtn'); if (sb) sb.click(); } }
-      } else {
-        var applyTab = document.querySelector('#secTabs .sec-tab[data-tab-target="sec-apply"]');
-        if (applyTab) onTabClick(applyTab);
-      }
-    }
+    else if (act === 'cta-main') { handleCtaMain(); }
     else if (act === 'scroll-my') { onTabClick(document.querySelector('#secTabs .sec-tab--lookup')); openLookup(); }
     else if (act === 'open-lookup') { openLookup(); }
     else if (act === 'close-lookup') { closeLookup(); }
-    else if (act === 'scroll-top') { window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }
+    else if (act === 'scroll-top') { B.scrollPageTo(0, { smooth: !prefersReducedMotion() }); }
     else if (act === 'copy-account') { var accDigits = B.extractAccountDigits(a.dataset.account || ''); B.copyWithToast(accDigits, '계좌번호 복사됨 (숫자만)'); }
+    else if (act === 'copy-address') { B.copyWithToast(a.dataset.address || '', '주소를 복사했습니다.'); }
+    else if (act === 'copy-join-notice') { B.copyWithToast(joinNoticeCopyText(), '안내와 오시는 길을 복사했습니다.'); }
+    else if (act === 'copy-location') { B.copyWithToast(locationCopyText(), '오시는 길을 복사했습니다.'); }
     else if (act === 'open-cancel') { state.ui.cancelFor = a.dataset.kind + ':' + a.dataset.no; refreshMyPanel(); }
     else if (act === 'close-cancel') { state.ui.cancelFor = null; refreshMyPanel(); }
     else if (act === 'submit-cancel') { submitCancel(a); }
     else if (act === 'do-lookup') { doLookup(false); }
+    else if (act === 'hist-add') { addHistRow(a.dataset.hist); }
+    else if (act === 'hist-del') { delHistRow(a.closest('.hist-row')); }
+  }
+
+  function handleCtaMain() {
+    var bar = $('ctaBar');
+    if (bar && bar.dataset.mode === 'submit') {
+      var af = $('applyForm');
+      if (af) { if (af.requestSubmit) af.requestSubmit(); else { var sb = $('submitBtn'); if (sb) sb.click(); } }
+    } else {
+      var applyTab = document.querySelector('#secTabs .sec-tab[data-tab-target="sec-apply"]');
+      if (applyTab) onTabClick(applyTab);
+    }
   }
 
   var NUM_RULES = {
-    f_birth: { key: 'birth', label: '세납', min: 1, max: 120, rangeMsg: '세납은 1~120 사이의 숫자로 입력해 주세요.' },
-    f_ord: { key: 'ord', label: '법납', min: 0, max: 100, rangeMsg: '법납은 0~100 사이의 숫자로 입력해 주세요.' }
+    f_birth: { key: 'birth', label: '세납', min: 1, max: 120, required: true, rangeMsg: '세납은 1~120 사이의 숫자로 입력해 주세요.' },
+    f_ord: { key: 'ord', label: '법납', min: 0, max: 100, required: true, rangeMsg: '법납은 0~100 사이의 숫자로 입력해 주세요.' },
+    f_ango: { key: 'ango', label: '안거', min: 0, max: 120, required: false, rangeMsg: '안거는 0~120 사이의 숫자로 입력해 주세요.' }
+  };
+  var YEAR_RULES = {
+    f_ordSamini: { key: 'ordSamini', label: '사미·사미니계 수계년도' },
+    f_ordBhikkhu: { key: 'ordBhikkhu', label: '비구·비구니계 수계년도' }
   };
   function setNumFieldError(inputId, msg) {
     var r = NUM_RULES[inputId]; if (!r) return;
@@ -1136,7 +1454,7 @@
       if (inp) { inp.classList.remove('is-invalid'); inp.removeAttribute('aria-invalid'); }
     }
   }
-  /* 세납·법납: 숫자(0-9)만 허용 — 한글·영문·기호·공백이 하나라도 있으면 조용히 지우지 않고 오류 안내 */
+  /* 세납·법납·안거: 숫자(0-9)만 허용 — 한글·영문·기호·공백이 하나라도 있으면 조용히 지우지 않고 오류 안내 */
   function checkNumField(inputId, opts) {
     opts = opts || {};
     var r = NUM_RULES[inputId]; if (!r) return '';
@@ -1159,6 +1477,32 @@
     }
     setNumFieldError(inputId, '');
     return '';
+  }
+  /* 수계년도: 선택 · 입력 시 4자리 숫자(예: 1998)만 */
+  function setYearFieldError(inputId, msg) {
+    var r = YEAR_RULES[inputId]; if (!r) return;
+    var p = $('err_' + r.key), inp = $(inputId);
+    if (msg) {
+      if (p) { p.textContent = msg; p.hidden = false; }
+      if (inp) { inp.classList.add('is-invalid'); inp.setAttribute('aria-invalid', 'true'); }
+    } else {
+      if (p) { p.hidden = true; p.textContent = ''; }
+      if (inp) { inp.classList.remove('is-invalid'); inp.removeAttribute('aria-invalid'); }
+    }
+  }
+  function checkYearField(inputId) {
+    var r = YEAR_RULES[inputId]; if (!r) return '';
+    var inp = $(inputId); if (!inp) return '';
+    var raw = String(inp.value || '').trim();
+    if (raw === '') { setYearFieldError(inputId, ''); return ''; }
+    var msg = '';
+    if (!/^\d{4}$/.test(raw)) msg = '수계년도는 4자리 숫자(예: 1998)로 적어 주세요.';
+    else {
+      var y = parseInt(raw, 10), nowY = new Date().getFullYear();
+      if (y < 1900 || y > nowY) msg = '수계년도는 1900~' + nowY + ' 사이의 4자리 숫자로 적어 주세요.';
+    }
+    setYearFieldError(inputId, msg);
+    return msg;
   }
   function updateOrdWarn() {
     var w = $('ordWarn');
@@ -1187,10 +1531,12 @@
     if (!t) return;
     if (t.id === 'f_phone' || t.id === 'lookupPhone') {
       formatPhoneField(t);
-    } else if (t.id === 'f_birth' || t.id === 'f_ord') {
+    } else if (t.id === 'f_birth' || t.id === 'f_ord' || t.id === 'f_ango') {
       // 숫자 외 문자를 조용히 지우지 않는다 — 그대로 두고 오류를 보여 준다
       checkNumField(t.id, { emptyOk: true });
       updateOrdWarn();
+    } else if (t.id === 'f_ordSamini' || t.id === 'f_ordBhikkhu') {
+      checkYearField(t.id);
     }
   }
 
@@ -1198,6 +1544,8 @@
     var t = e.target;
     if (!t) return;
     if (t.id === 'f_birth' || t.id === 'f_ord') { checkNumField(t.id, { emptyOk: false }); updateOrdWarn(); }
+    if (t.id === 'f_ango') checkNumField(t.id, { emptyOk: true });
+    if (t.id === 'f_ordSamini' || t.id === 'f_ordBhikkhu') checkYearField(t.id);
     if (t.id === 'f_depositDate') updateDateWarn();
     if (t.id === 'f_phone' || t.id === 'lookupPhone') formatPhoneField(t);
   }
@@ -1206,6 +1554,8 @@
     var t = e.target;
     if (!t) return;
     if (t.id === 'f_birth' || t.id === 'f_ord') { checkNumField(t.id, { emptyOk: false }); updateOrdWarn(); }
+    if (t.id === 'f_ango') checkNumField(t.id, { emptyOk: true });
+    if (t.id === 'f_ordSamini' || t.id === 'f_ordBhikkhu') checkYearField(t.id);
   }
 
   function clearErrors() {
@@ -1256,7 +1606,26 @@
     else if (parseInt(ordRaw, 10) > 100) bad('ord', 'f_ord', '법납은 0~100 사이의 숫자로 입력해 주세요.');
 
     var reason = val('f_reason').trim();
-    if (!reason) bad('reason', 'f_reason', '교육 신청이유를 입력해 주세요.');
+    if (!reason) bad('reason', 'f_reason', '목표점을 입력해 주세요.');
+
+    /* 선택 항목도 입력하였을 때는 엄격하게 검증 */
+    var angoRaw = val('f_ango').trim();
+    if (angoRaw !== '') {
+      if (/\D/.test(angoRaw)) bad('ango', 'f_ango', '안거는 숫자만 적어 주세요.');
+      else if (parseInt(angoRaw, 10) > 120) bad('ango', 'f_ango', '안거는 0~120 사이의 숫자로 입력해 주세요.');
+    }
+    var ordSamini = val('f_ordSamini').trim();
+    var ordBhikkhu = val('f_ordBhikkhu').trim();
+    ['f_ordSamini', 'f_ordBhikkhu'].forEach(function (id) {
+      var m = checkYearField(id);
+      if (m) bad(YEAR_RULES[id].key, id, m);
+    });
+    var secularName = val('f_secular').trim();
+    var dharmaRank = val('f_rank').trim();
+    var address = val('f_address').trim();
+    var eduOutside = readHistRows(form, 'eduOutside');
+    var eduInside = readHistRows(form, 'eduInside');
+    var meditationList = readHistRows(form, 'meditationList');
 
     var extra = {};
     qs.forEach(function (q) {
@@ -1296,10 +1665,21 @@
       return;
     }
 
+    /* 수행이력서(1안) 확장 키 — extra JSONB 안에 깔끔한 키로 함께 저장 */
+    extra.secularName = secularName;
+    extra.dharmaRank = dharmaRank;
+    extra.angoCount = angoRaw;
+    extra.address = address;
+    extra.ordinationSaminiYear = ordSamini;
+    extra.ordinationBhikkhuniYear = ordBhikkhu;
+    extra.eduOutside = eduOutside;
+    extra.eduInside = eduInside;
+    extra.meditationList = meditationList;
+
     var payload = {
       eduId: edu.id, phone: phone, dharmaName: dharmaName,
       birthYear: birthRaw, ordYear: ordRaw, temple: temple,
-      jeonHistory: val('f_jeon').trim(), practiceHistory: val('f_practice').trim(),
+      jeonHistory: B.linesText(B.eduLines(eduInside)), practiceHistory: B.linesText(B.medLines(meditationList)),
       reason: reason, question: val('f_question').trim(), extra: extra,
       depositDate: depositDate, depositor: depositor,
       idempotencyKey: 'idem-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)

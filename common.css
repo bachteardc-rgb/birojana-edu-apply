@@ -1478,18 +1478,17 @@ body.has-cta-bar .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 @media (max-width: 760px) {
   /* 모바일에서는 상단 8개 탭 바를 완전히 숨겨 메뉴를 하단 1줄로만 둔다 */
   .admin-tabs { display: none !important; }
-  .admin-bottom-bar {
-    position: fixed;
-    inset: auto 0 0;
+  /* 하단 바는 .app-shell 의 맨 아래 고정 슬롯 (flex 자식) — 스크롤과 무관하게 픽셀 1px도 안 흔들림 */
+  body.admin-staff-on .admin-bottom-bar {
+    position: relative;
     z-index: 40;
+    flex: 0 0 auto;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     background: rgba(255, 252, 253, 0.97);
     border-top: 1px solid var(--line);
-    backdrop-filter: saturate(140%) blur(8px);
-    -webkit-backdrop-filter: saturate(140%) blur(8px);
     box-shadow: 0 -6px 20px rgba(31, 26, 27, 0.08);
   }
   .admin-bottom-bar__btn {
@@ -1567,8 +1566,8 @@ body.has-cta-bar .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
     min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
     background: #8F4A54; color: #FFFCFD; font-size: 12px; font-weight: 800; line-height: 1;
   }
-  /* 하단 바가 본문·화엄세계 링크를 가리지 않게 */
-  body.admin-staff-on .admin-main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  /* 하단 바가 .app-shell 의 flex 슬롯(레이아웃 자리)을 차지하므로 본문 padding 보정은 불필요 */
+  body.admin-staff-on .admin-main { padding-bottom: 0; }
   body.admin-staff-on .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
 }
 html.contrast .admin-bottom-bar, html.contrast .admin-more-sheet { background: #FFFFFF; }
@@ -1585,4 +1584,176 @@ html.contrast .admin-bottom-bar, html.contrast .admin-more-sheet { background: #
   /* 125%·150% 큰 글씨에서도 '정원 마감 · 대기 N명 접수 중' + '대기 신청'이 390px 한 줄에 들어가게 */
   html[data-font="125"] .cta-bar__status, html[data-font="150"] .cta-bar__status { font-size: 16px; }
   html[data-font="125"] .cta-bar__btn, html[data-font="150"] .cta-bar__btn { font-size: 17px; padding: 8px 16px; min-height: 44px; }
+}
+
+/* ==========================================================================
+   [v2.4] 모바일 100dvh 내부 스크롤 껍데기 (.app-shell + .app-scroll)
+     — 문서(window) 스크롤량 0 → Edge/Chrome 하단 주소창 덜컹거림 차단
+     — PC(>760px)는 기존 문서 스크롤 그대로, 인쇄는 @media print 에서 풀어 놓는다
+   ========================================================================== */
+@media screen and (max-width: 760px) {
+  html, body {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .app-shell {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .app-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+  /* 하단 CTA 바: .app-shell 맨 아래 고정 슬롯(스크롤과 무관하게 안 흔들림) */
+  .cta-bar { position: relative; inset: auto; flex: 0 0 auto; z-index: 40; }
+  body.has-cta-bar .footer { padding-bottom: 40px; }
+  /* 상단 5칸 메뉴 바: 안내·강사·입금·신청(대기 신청)·조회·취소 — 한 줄 여유롭게 */
+  .sec-tab { padding: 0 10px; font-size: 0.92rem; }
+  html[data-font="125"] .sec-tab, html[data-font="150"] .sec-tab { font-size: 17px; padding: 0 8px; }
+}
+@media print {
+  html, body, .app-shell, .app-scroll {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+}
+
+/* ==========================================================================
+   [v2.4] 수행이력서(1안) — 학력 · 외전 / 학력 · 내전 / 명상·참선수행 (+ 줄 추가)
+   ========================================================================== */
+.hist-block { display: flex; flex-direction: column; }
+.hist-rows { display: flex; flex-direction: column; gap: 10px; }
+.hist-row { border: 1px solid var(--line-soft); background: var(--bg); border-radius: 14px; padding: 14px 12px 10px; }
+.hist-row__grid { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 0 12px; }
+.hist-row__grid--2 { grid-template-columns: 1.2fr 1fr; }
+.hist-row__grid .field { margin-bottom: 10px; }
+.hist-row__foot { display: flex; justify-content: flex-end; }
+.hist-del, .hist-add {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 8px 18px;
+  border: 1.5px solid var(--rose); border-radius: 12px;
+  background: var(--card); color: var(--rose-deep);
+  font-size: 0.94rem; font-weight: 800; line-height: 1.25; white-space: nowrap; cursor: pointer;
+}
+.hist-del { min-width: 88px; }
+.hist-del:hover, .hist-add:hover { background: var(--bg-alt); border-color: var(--rose-deep); color: var(--rose-deep); }
+.hist-add { width: 100%; min-height: 50px; margin-top: 10px; font-size: 0.98rem; }
+html.contrast .hist-del, html.contrast .hist-add { border-color: #111111; }
+html.contrast .hist-row { background: #FFFFFF; border-color: #9A9A9A; }
+@media (max-width: 760px) {
+  .hist-row__grid, .hist-row__grid--2 { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   [v2.4] 관리자 대기 카드 — [참여] [연락/완료] [취소] 동일 규격 3버튼 1줄
+   ========================================================================== */
+.wait-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.wait-actions .wait-act {
+  width: 100%; min-width: 0; min-height: 46px; padding: 8px 6px;
+  border-radius: 12px; font-size: 0.98rem; font-weight: 800;
+  line-height: 1.2; white-space: nowrap;
+}
+.wait-act--contact { background: var(--card); color: var(--rose-deep); border: 1.5px solid var(--rose); }
+.wait-act--contact:hover { background: var(--bg-alt); border-color: var(--rose-deep); color: var(--rose-deep); }
+.wait-act--contact.is-done { background: var(--st-green-bg); color: var(--st-green-fg); border-color: var(--st-green-bd); }
+.wait-act--contact.is-done:hover { background: #d6eddd; color: var(--st-green-fg); border-color: #5fa37f; }
+html.contrast .wait-act--contact { border-color: #111111; }
+@media (max-width: 760px) {
+  html[data-font="125"] .wait-actions .wait-act, html[data-font="150"] .wait-actions .wait-act { font-size: 17px; padding: 8px 4px; }
+}
+
+/* ==========================================================================
+   [v2.4] 관리자 모바일 상단 — 편의 버튼 줄바꿈 정리 · 교육 제목 전체 표시 · 중복 배지 1개만
+   ========================================================================== */
+@media (max-width: 760px) {
+  .admin-top__row { padding: 8px 0; gap: 8px 12px; }
+  .admin-top__tools { width: 100%; flex-wrap: wrap; overflow: visible; gap: 6px; padding-bottom: 0; }
+  .admin-top__tools .seg { flex: 1 1 auto; justify-content: space-between; }
+  .admin-top__tools .seg__btn { flex: 1 1 auto; min-height: 44px; padding: 5px 6px; justify-content: center; font-size: 15px; }
+  .admin-top__tools .navbtn { flex: 0 0 auto; min-height: 44px; padding: 8px 12px; font-size: 15px; }
+  .admin-top__row--second { flex-wrap: wrap; gap: 8px 10px; }
+  .event-picker { flex: 1 1 100%; }
+  .event-picker .select { flex: 1 1 auto; width: 100%; min-width: 0; padding-left: 12px; padding-right: 36px; font-size: 1rem; }
+  .user-chip { flex: 0 0 auto; }
+  #stUserRole { display: none; }
+  html[data-font="125"] .event-picker .select, html[data-font="150"] .event-picker .select { font-size: 17px; }
+}
+
+/* ==========================================================================
+   [v2.4] 오시는 길 (#sec-location) — 신청서 바로 아래
+   ========================================================================== */
+.detail-location-wrap { padding: 18px 0 0; }
+.location-card { margin: 0; }
+.location-name { font-family: var(--serif); font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 12px; }
+.location-map { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); }
+.location-map iframe { display: block; width: 100%; height: 300px; border: 0; }
+.location-addr { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg); }
+.location-addr__label { font-size: 0.86rem; font-weight: 700; color: var(--muted); margin: 0 0 2px; }
+.location-addr__text { font-size: 1.02rem; font-weight: 700; color: var(--ink); line-height: 1.55; }
+.location-addr__tel { margin-top: 6px; font-size: 0.96rem; color: var(--ink-soft); }
+.location-addr__tel b { color: var(--muted); font-weight: 700; margin-right: 4px; }
+.location-addr__tel .tel { color: var(--rose-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.location-addr__map { margin-top: 6px; font-size: 0.92rem; }
+.location-actions { margin-top: 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.loc-btn { width: 100%; min-width: 0; min-height: 50px; padding: 10px 6px; border-radius: 12px; font-size: 0.96rem; font-weight: 800; white-space: nowrap; }
+.loc-btn--rose { background: var(--rose); border-color: var(--rose); color: #FFFCFD; }
+.loc-btn--rose:hover { background: var(--rose-deep); border-color: var(--rose-deep); color: #FFFCFD; }
+.location-transit { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 14px; }
+.loc-transit__title { font-size: 0.92rem; font-weight: 700; color: var(--rose); letter-spacing: 0.03em; margin-bottom: 8px; }
+.loc-transit__row { display: grid; grid-template-columns: 148px 1fr; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line-soft); font-size: 0.95rem; line-height: 1.6; }
+.loc-transit__row dt { font-weight: 700; color: var(--muted); }
+.loc-transit__row dd { margin: 0; color: var(--ink-soft); }
+.loc-transit__row .tel { color: var(--rose-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .location-map iframe { height: 240px; }
+  .location-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loc-transit__row { grid-template-columns: 1fr; gap: 2px; }
+  html[data-font="125"] .loc-btn, html[data-font="150"] .loc-btn { font-size: 17px; padding: 10px 4px; }
+  html[data-font="125"] .location-addr__text, html[data-font="150"] .location-addr__text { font-size: 1rem; }
+}
+
+/* ==========================================================================
+   [v2.4] 참가 전 꼭 확인해 주세요 + 오시는 길 카드 (신청 완료 · 조회 화면) · 상단 복사 버튼
+   ========================================================================== */
+.copy-big {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 50px; margin: 8px 0 14px; padding: 10px 16px;
+  border: 1.5px solid var(--rose); border-radius: 12px;
+  background: var(--card); color: var(--rose-deep);
+  font-size: 0.98rem; font-weight: 800; line-height: 1.25; white-space: nowrap; cursor: pointer;
+}
+.copy-big:hover { background: var(--bg-alt); border-color: var(--rose-deep); }
+html.contrast .copy-big { border-color: #111111; }
+
+.join-card { text-align: left; margin: 22px 0 6px; padding: 20px 20px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.join-card__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 800; color: var(--rose-deep); letter-spacing: -0.01em; margin: 0 0 4px; line-height: 1.4; }
+.join-card__intro { font-size: 0.96rem; color: var(--ink-soft); line-height: 1.65; margin: 0 0 10px; }
+.join-list { margin: 0 0 12px; padding: 0 0 0 1.4em; list-style: decimal; }
+.join-list li { font-size: 0.96rem; color: var(--ink); line-height: 1.65; padding: 4px 0; }
+.join-card__closing { font-size: 0.96rem; font-weight: 700; color: var(--ink); line-height: 1.65; margin: 0 0 14px; }
+.join-map { border-top: 1px solid var(--line-soft); padding-top: 14px; }
+.join-map__title { font-size: 1.02rem; font-weight: 800; color: var(--rose-deep); margin: 0 0 6px; }
+.join-map__addr { font-size: 0.96rem; font-weight: 700; color: var(--ink); margin: 0 0 8px; line-height: 1.5; }
+.join-map__list { margin: 0 0 12px; }
+.join-map__row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 0.94rem; line-height: 1.6; }
+.join-map__row dt { font-weight: 700; color: var(--muted); }
+.join-map__row dd { margin: 0; color: var(--ink-soft); }
+.join-map__row .tel, .join-map__tel .tel { color: var(--rose-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.join-map__actions { margin-top: 4px; }
+.join-map__tel { margin-top: 10px; font-size: 0.94rem; color: var(--ink-soft); }
+.join-map__tel b { color: var(--muted); margin-right: 4px; }
+.done-panel .join-card { max-width: 640px; margin-left: auto; margin-right: auto; }
+@media (max-width: 760px) {
+  .join-card { padding: 16px 14px 14px; }
+  .join-map__row { grid-template-columns: 1fr; gap: 2px; }
+  html[data-font="125"] .copy-big, html[data-font="150"] .copy-big { font-size: 17px; padding: 10px 8px; }
 }

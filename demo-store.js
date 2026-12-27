@@ -363,6 +363,21 @@
   // 신청서 값 검증
   // ---------------------------------------------------------------------------
 
+  function cleanHistRows(arr, fields, maxes) {
+    if (!Array.isArray(arr)) return [];
+    var out = [];
+    arr.forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      var o = {}, any = false;
+      fields.forEach(function (f, i) {
+        o[f] = cleanStr(r[f], maxes[i] || 60);
+        if (o[f]) any = true;
+      });
+      if (any && out.length < 10) out.push(o);
+    });
+    return out;
+  }
+
   function cleanExtra(questions, rawExtra) {
     var raw = (rawExtra && typeof rawExtra === 'object') ? rawExtra : {};
     var out = {};
@@ -387,6 +402,18 @@
         out[q.id] = x;
       }
     });
+    /* 수행이력서(1안) 확장 키 — Supabase bea_clean_extra 와 같은 규칙으로 정리해 보관 */
+    out.secularName = cleanStr(raw.secularName, 30);
+    out.dharmaRank = cleanStr(raw.dharmaRank, 30);
+    var ango = cleanStr(raw.angoCount, 3);
+    out.angoCount = /^\d{1,3}$/.test(ango) ? ango : '';
+    out.address = cleanStr(raw.address, 200);
+    var sy = cleanStr(raw.ordinationSaminiYear, 4), by = cleanStr(raw.ordinationBhikkhuniYear, 4);
+    out.ordinationSaminiYear = /^\d{4}$/.test(sy) ? sy : '';
+    out.ordinationBhikkhuniYear = /^\d{4}$/.test(by) ? by : '';
+    out.eduOutside = cleanHistRows(raw.eduOutside, ['school', 'period', 'major'], [60, 40, 60]);
+    out.eduInside = cleanHistRows(raw.eduInside, ['school', 'period', 'major'], [60, 40, 60]);
+    out.meditationList = cleanHistRows(raw.meditationList, ['org', 'period'], [60, 40]);
     return out;
   }
 

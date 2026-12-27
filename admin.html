@@ -10,80 +10,89 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="common.css?v=20261227i">
+<link rel="stylesheet" href="common.css?v=20261227j">
 </head>
 <body>
 
-<!-- ================= 관리자·직원 상단 바 ================= -->
-<header class="admin-top" id="adminTop" hidden>
-  <div class="wrap">
-    <div class="admin-top__row">
-      <div class="brand">
-        <span class="brand__mark" id="admOrg">비로자나 교육신청앱</span>
-        <span class="brand__sub" id="admOrgSub">비로자나국제선원</span>
+<!-- 모바일: 100dvh 내부 스크롤 껍데기 (.app-scroll 만 스크롤 → Edge 주소창 덜컹거림 차단) / PC: 일반 문서 스크롤 그대로 -->
+<div class="app-shell" id="appShell">
+  <div class="app-scroll" id="appScroll">
+
+    <!-- ================= 관리자·직원 상단 바 ================= -->
+    <header class="admin-top" id="adminTop" hidden>
+      <div class="wrap">
+        <div class="admin-top__row">
+          <div class="brand">
+            <span class="brand__mark" id="admOrg">비로자나 교육신청앱</span>
+            <span class="brand__sub" id="admOrgSub">비로자나국제선원</span>
+          </div>
+          <div class="admin-top__tools">
+            <div class="seg seg--slim" role="group" aria-label="글자 크기">
+              <button type="button" class="seg__btn js-font-size" data-size="100" aria-pressed="true" aria-label="보통 글씨">보통</button>
+              <button type="button" class="seg__btn js-font-size" data-size="125" aria-pressed="false" aria-label="큰 글씨">큰</button>
+              <button type="button" class="seg__btn js-font-size" data-size="150" aria-pressed="false" aria-label="아주 큰 글씨">아주 큰</button>
+            </div>
+            <button type="button" class="navbtn js-contrast" aria-pressed="false">선명한 색</button>
+            <button type="button" class="navbtn" id="refreshBtn" aria-label="새로고침" title="새로고침">갱신</button>
+            <button type="button" class="navbtn" id="pwBtn" aria-label="비밀번호 변경" title="비밀번호 변경">비번</button>
+            <button type="button" class="navbtn" id="logoutBtn">로그아웃</button>
+          </div>
+        </div>
+        <div class="admin-top__row admin-top__row--second">
+          <label class="event-picker" for="eduSelect">
+            <span class="event-picker__label">교육</span>
+            <select id="eduSelect" class="select" aria-label="관리할 교육 고르기"></select>
+          </label>
+          <span class="user-chip"><span id="stUserName">-</span><span class="badge badge--gray" id="stUserRole">직원</span></span>
+        </div>
       </div>
-      <div class="admin-top__tools">
-        <div class="seg seg--slim" role="group" aria-label="글자 크기">
-          <button type="button" class="seg__btn js-font-size" data-size="100" aria-pressed="true" aria-label="보통 글씨">보통</button>
-          <button type="button" class="seg__btn js-font-size" data-size="125" aria-pressed="false" aria-label="큰 글씨">큰</button>
-          <button type="button" class="seg__btn js-font-size" data-size="150" aria-pressed="false" aria-label="아주 큰 글씨">아주 큰</button>
+    </header>
+
+    <main class="wrap admin-main" id="adminMain">
+
+      <!-- ================= 로그인 ================= -->
+      <section id="loginView" hidden>
+        <div class="login-wrap">
+          <p class="eyebrow">STAFF ONLY</p>
+          <h1 class="login-title">교육 신청 관리 <em>로그인</em></h1>
+          <p class="lead">비로자나 교육신청앱 관리 화면입니다. 관리자와 직원 계정으로 들어올 수 있습니다.</p>
+          <p class="login-note">같은 기기에서는 자동 유지 · 공용 기기는 로그아웃</p>
+          <form id="loginForm" class="login-card" novalidate>
+            <div class="field">
+              <label for="loginId">아이디</label>
+              <input class="input" id="loginId" autocomplete="username" placeholder="예: admin">
+            </div>
+            <div class="field">
+              <label for="loginPw">비밀번호</label>
+              <input class="input" id="loginPw" type="password" autocomplete="current-password">
+            </div>
+            <div class="notice notice--rose" id="loginAlert" role="alert" hidden></div>
+            <button type="submit" class="btn btn--lg btn--block" id="loginSubmitBtn">로그인</button>
+            <p class="login-hint" id="loginHint"></p>
+          </form>
+          <p style="margin-top:6px"><a class="back-link" href="/">← 신청 페이지로 돌아가기</a></p>
         </div>
-        <button type="button" class="navbtn js-contrast" aria-pressed="false">선명한 색</button>
-        <button type="button" class="navbtn" id="refreshBtn">새로고침</button>
-        <button type="button" class="navbtn" id="pwBtn" aria-label="비밀번호 변경" title="비밀번호 변경">비번</button>
-        <button type="button" class="navbtn" id="logoutBtn">로그아웃</button>
-      </div>
-    </div>
-    <div class="admin-top__row admin-top__row--second">
-      <label class="event-picker" for="eduSelect">
-        <span class="event-picker__label">교육</span>
-        <select id="eduSelect" class="select" aria-label="관리할 교육 고르기"></select>
-      </label>
-      <span class="user-chip"><span id="stUserName">-</span><span class="badge badge--gray" id="stUserRole">직원</span></span>
-    </div>
-  </div>
-</header>
+      </section>
 
-<main class="wrap admin-main" id="adminMain">
+      <!-- ================= 관리 화면 ================= -->
+      <section id="staffView" hidden>
+        <nav class="tabs admin-tabs" id="tabs" role="tablist" aria-label="관리 화면 탭"></nav>
+        <div id="tabContent" role="tabpanel" tabindex="-1" style="padding-top:18px"></div>
+      </section>
 
-  <!-- ================= 로그인 ================= -->
-  <section id="loginView" hidden>
-    <div class="login-wrap">
-      <p class="eyebrow">STAFF ONLY</p>
-      <h1 class="login-title">교육 신청 관리 <em>로그인</em></h1>
-      <p class="lead">비로자나 교육신청앱 관리 화면입니다. 관리자와 직원 계정으로 들어올 수 있습니다.</p>
-      <p class="login-note">같은 기기에서는 자동 유지 · 공용 기기는 로그아웃</p>
-      <form id="loginForm" class="login-card" novalidate>
-        <div class="field">
-          <label for="loginId">아이디</label>
-          <input class="input" id="loginId" autocomplete="username" placeholder="예: admin">
-        </div>
-        <div class="field">
-          <label for="loginPw">비밀번호</label>
-          <input class="input" id="loginPw" type="password" autocomplete="current-password">
-        </div>
-        <div class="notice notice--rose" id="loginAlert" role="alert" hidden></div>
-        <button type="submit" class="btn btn--lg btn--block" id="loginSubmitBtn">로그인</button>
-        <p class="login-hint" id="loginHint"></p>
-      </form>
-      <p style="margin-top:6px"><a class="back-link" href="/">← 신청 페이지로 돌아가기</a></p>
-    </div>
-  </section>
+      <footer class="admin-foot">
+        <a href="https://bachteardc-rgb.github.io/hwaeom/" target="_blank" rel="noopener">화엄세계 — 복지계 DX·AX 경험 공유</a>
+      </footer>
+    </main>
+  </div><!-- /.app-scroll -->
 
-  <!-- ================= 관리 화면 ================= -->
-  <section id="staffView" hidden>
-    <nav class="tabs admin-tabs" id="tabs" role="tablist" aria-label="관리 화면 탭"></nav>
-    <div id="tabContent" role="tabpanel" tabindex="-1" style="padding-top:18px"></div>
-    <!-- 모바일 하단 고정 1줄 바 (현황·명단·입금·대기·더보기 · 로그인 후에만 보임, 상단 탭 바는 모바일에서 숨김) -->
-    <nav class="admin-bottom-bar" id="adminBottomBar" aria-label="빠른 탭"></nav>
-    <div class="admin-more-backdrop" id="adminMoreBackdrop" hidden></div>
-    <div class="admin-more-sheet" id="adminMoreSheet" hidden role="dialog" aria-modal="true" aria-label="더보기 메뉴"></div>
-  </section>
+  <!-- 모바일 하단 고정 1줄 바 (현황·명단·입금·대기·더보기 · 로그인 후에만 보임) — .app-shell 의 맨 아래 고정 슬롯 -->
+  <nav class="admin-bottom-bar" id="adminBottomBar" aria-label="빠른 탭"></nav>
+</div><!-- /.app-shell -->
 
-  <footer class="admin-foot">
-    <a href="https://bachteardc-rgb.github.io/hwaeom/" target="_blank" rel="noopener">화엄세계 — 복지계 DX·AX 경험 공유</a>
-  </footer>
-</main>
+<!-- 더보기 시트 (오버레이) -->
+<div class="admin-more-backdrop" id="adminMoreBackdrop" hidden></div>
+<div class="admin-more-sheet" id="adminMoreSheet" hidden role="dialog" aria-modal="true" aria-label="더보기 메뉴"></div>
 
 <!-- 보고서 미리보기 (A4 가로 인쇄 최적화) -->
 <div class="report-view" id="reportView" hidden>
@@ -110,9 +119,9 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="config.js?v=20261227i"></script>
-<script src="common.js?v=20261227i"></script>
-<script src="demo-store.js?v=20261227i"></script>
-<script src="admin.js?v=20261227i"></script>
+<script src="config.js?v=20261227j"></script>
+<script src="common.js?v=20261227j"></script>
+<script src="demo-store.js?v=20261227j"></script>
+<script src="admin.js?v=20261227j"></script>
 </body>
 </html>

@@ -10,66 +10,79 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="common.css?v=20261227i">
+<link rel="stylesheet" href="common.css?v=20261227j">
 </head>
 <body>
 
-<header class="site-head" id="siteHead">
-  <div class="topbar">
-    <div class="wrap wrap--narrow topbar__inner">
-      <a class="brand" href="/" id="brandLink">
-        <span class="brand__mark" id="brandName">비로자나 교육신청앱</span>
-        <span class="brand__sub" id="brandSub">비로자나국제선원</span>
-      </a>
+<!-- 모바일: 100dvh 내부 스크롤 껍데기 (.app-scroll 만 스크롤 → Edge 주소창 덜컹거림 차단) / PC: 일반 문서 스크롤 그대로 -->
+<div class="app-shell" id="appShell">
+  <div class="app-scroll" id="appScroll">
+    <header class="site-head" id="siteHead">
+      <div class="topbar">
+        <div class="wrap wrap--narrow topbar__inner">
+          <a class="brand" href="/" id="brandLink">
+            <span class="brand__mark" id="brandName">비로자나 교육신청앱</span>
+            <span class="brand__sub" id="brandSub">비로자나국제선원</span>
+          </a>
+        </div>
+      </div>
+      <!-- 편의 지원 바: 글자 크기 3단계 + 선명한 색 -->
+      <div class="comfort" id="comfortBar" role="region" aria-label="보기 편하게">
+        <div class="wrap wrap--narrow comfort__inner">
+          <div class="seg" role="group" aria-label="글자 크기">
+            <button type="button" class="seg__btn js-font-size" data-size="100" aria-pressed="true" aria-label="보통 글씨">보통</button>
+            <button type="button" class="seg__btn js-font-size" data-size="125" aria-pressed="false" aria-label="큰 글씨">큰</button>
+            <button type="button" class="seg__btn js-font-size" data-size="150" aria-pressed="false" aria-label="아주 큰 글씨">아주 큰</button>
+          </div>
+          <button type="button" class="comfort__contrast js-contrast" aria-pressed="false">선명한 색</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section id="loadingView">
+        <p class="empty">불러오는 중입니다...</p>
+      </section>
+
+      <!-- ================= 교육 목록 ================= -->
+      <section id="listView" hidden>
+        <div class="list-hero">
+          <div class="wrap wrap--narrow list-hero__inner">
+            <p class="eyebrow">EDUCATION · 교육 신청</p>
+            <h1 class="list-hero__title">교육 안내와 <em>신청</em></h1>
+            <p class="lead" id="listIntro"></p>
+          </div>
+        </div>
+        <div class="wrap wrap--narrow list-body">
+          <div class="list-bar">
+            <div class="chips" id="statusChips" role="group" aria-label="교육 상태 고르기"></div>
+            <p class="result-count" id="listCount"></p>
+          </div>
+          <div class="edu-grid" id="eduGrid"></div>
+          <div class="empty" id="listEmpty" hidden>지금 표시할 교육이 없습니다.</div>
+        </div>
+      </section>
+
+      <!-- ================= 교육 상세 · 신청 ================= -->
+      <section id="detailView" hidden></section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap wrap--narrow">
+        <p class="footer__mode" id="footMode"></p>
+        <p class="footer__hwaeom"><a href="https://bachteardc-rgb.github.io/hwaeom/" target="_blank" rel="noopener">화엄세계 — 복지계 DX·AX 경험 공유</a></p>
+      </div>
+    </footer>
+  </div><!-- /.app-scroll -->
+
+  <!-- 하단 고정 CTA 바: 모바일에서는 .app-shell 의 맨 아래 고정 슬롯(스크롤과 무관하게 픽셀 1px도 안 흔들림), PC에서는 화면 하단 fixed -->
+  <div class="cta-bar" id="ctaBar" hidden>
+    <div class="cta-bar__inner">
+      <span class="cta-bar__status" id="ctaStatus"></span>
+      <button type="button" class="btn cta-bar__btn" id="ctaBtn" data-action="cta-main"></button>
     </div>
   </div>
-  <!-- 편의 지원 바: 글자 크기 3단계 + 선명한 색 -->
-  <div class="comfort" id="comfortBar" role="region" aria-label="보기 편하게">
-    <div class="wrap wrap--narrow comfort__inner">
-      <div class="seg" role="group" aria-label="글자 크기">
-        <button type="button" class="seg__btn js-font-size" data-size="100" aria-pressed="true" aria-label="보통 글씨">보통</button>
-        <button type="button" class="seg__btn js-font-size" data-size="125" aria-pressed="false" aria-label="큰 글씨">큰</button>
-        <button type="button" class="seg__btn js-font-size" data-size="150" aria-pressed="false" aria-label="아주 큰 글씨">아주 큰</button>
-      </div>
-      <button type="button" class="comfort__contrast js-contrast" aria-pressed="false">선명한 색</button>
-    </div>
-  </div>
-</header>
-
-<main>
-  <section id="loadingView">
-    <p class="empty">불러오는 중입니다...</p>
-  </section>
-
-  <!-- ================= 교육 목록 ================= -->
-  <section id="listView" hidden>
-    <div class="list-hero">
-      <div class="wrap wrap--narrow list-hero__inner">
-        <p class="eyebrow">EDUCATION · 교육 신청</p>
-        <h1 class="list-hero__title">교육 안내와 <em>신청</em></h1>
-        <p class="lead" id="listIntro"></p>
-      </div>
-    </div>
-    <div class="wrap wrap--narrow list-body">
-      <div class="list-bar">
-        <div class="chips" id="statusChips" role="group" aria-label="교육 상태 고르기"></div>
-        <p class="result-count" id="listCount"></p>
-      </div>
-      <div class="edu-grid" id="eduGrid"></div>
-      <div class="empty" id="listEmpty" hidden>지금 표시할 교육이 없습니다.</div>
-    </div>
-  </section>
-
-  <!-- ================= 교육 상세 · 신청 ================= -->
-  <section id="detailView" hidden></section>
-</main>
-
-<footer class="footer">
-  <div class="wrap wrap--narrow">
-    <p class="footer__mode" id="footMode"></p>
-    <p class="footer__hwaeom"><a href="https://bachteardc-rgb.github.io/hwaeom/" target="_blank" rel="noopener">화엄세계 — 복지계 DX·AX 경험 공유</a></p>
-  </div>
-</footer>
+</div><!-- /.app-shell -->
 
 <!-- 포스터 확대 보기 -->
 <div class="poster-modal" id="posterModal" hidden role="dialog" aria-modal="true" aria-label="포스터 크게 보기">
@@ -88,9 +101,9 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="config.js?v=20261227i"></script>
-<script src="common.js?v=20261227i"></script>
-<script src="demo-store.js?v=20261227i"></script>
-<script src="apply.js?v=20261227i"></script>
+<script src="config.js?v=20261227j"></script>
+<script src="common.js?v=20261227j"></script>
+<script src="demo-store.js?v=20261227j"></script>
+<script src="apply.js?v=20261227j"></script>
 </body>
 </html>

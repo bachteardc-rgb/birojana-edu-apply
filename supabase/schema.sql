@@ -447,6 +447,32 @@ end $$;
 -- ----------------------------------------------------------------------------
 -- 5. 추가 문항 답변 검증
 -- ----------------------------------------------------------------------------
+-- 수행이력서(1안) 학력·수행 줄 정리: [{school, period, major}] 또는 [{org, period}] 최대 10줄, 빈 줄은 뺀다
+create or replace function public.bea_clean_hist_rows(p_arr jsonb, p_cols integer) returns jsonb
+language plpgsql immutable set search_path = public, pg_temp as $$
+declare v_row jsonb; v_out jsonb := '[]'::jsonb; v_a text; v_b text; v_c text; v_n integer := 0;
+begin
+  if p_arr is null or jsonb_typeof(p_arr) <> 'array' then return v_out; end if;
+  for v_row in select e.elem from jsonb_array_elements(p_arr) as e(elem) limit 12 loop
+    if jsonb_typeof(v_row) <> 'object' then continue; end if;
+    if coalesce(p_cols, 2) >= 3 then
+      v_a := left(btrim(coalesce(v_row->>'school', '')), 60);
+      v_b := left(btrim(coalesce(v_row->>'period', '')), 40);
+      v_c := left(btrim(coalesce(v_row->>'major', '')), 60);
+      if v_a = '' and v_b = '' and v_c = '' then continue; end if;
+      v_out := v_out || jsonb_build_array(jsonb_build_object('school', v_a, 'period', v_b, 'major', v_c));
+    else
+      v_a := left(btrim(coalesce(v_row->>'org', '')), 60);
+      v_b := left(btrim(coalesce(v_row->>'period', '')), 40);
+      if v_a = '' and v_b = '' then continue; end if;
+      v_out := v_out || jsonb_build_array(jsonb_build_object('org', v_a, 'period', v_b));
+    end if;
+    v_n := v_n + 1;
+    exit when v_n >= 10;
+  end loop;
+  return v_out;
+end $$;
+
 create or replace function public.bea_clean_extra(p_edu_id text, p_raw jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare q public.bea_questions; v jsonb; s text; t text; v_res jsonb := '{}'::jsonb;
 begin
@@ -474,6 +500,19 @@ begin
       v_res := v_res || jsonb_build_object(q.id, s);
     end if;
   end loop;
+  -- 수행이력서(1안) 확장 항목: 질문(q1…) 외에 신청서가 보내는 칸만 정해진 길이·숫자 규칙으로 정리해 extra 에 함께 보관
+  -- (표·컬럼 DDL 변경 없음 — 기존 extra 키·기존 신청 건은 그대로 읽힌다)
+  v_res := v_res || jsonb_build_object(
+    'secularName', public.bea_clean(p_raw->>'secularName', 30),
+    'dharmaRank', public.bea_clean(p_raw->>'dharmaRank', 30),
+    'angoCount', case when public.bea_clean(p_raw->>'angoCount', 10) ~ '^[0-9]{1,3}$' then public.bea_clean(p_raw->>'angoCount', 10) else '' end,
+    'address', public.bea_clean(p_raw->>'address', 200),
+    'ordinationSaminiYear', case when public.bea_clean(p_raw->>'ordinationSaminiYear', 10) ~ '^[0-9]{4}$' then public.bea_clean(p_raw->>'ordinationSaminiYear', 10) else '' end,
+    'ordinationBhikkhuniYear', case when public.bea_clean(p_raw->>'ordinationBhikkhuniYear', 10) ~ '^[0-9]{4}$' then public.bea_clean(p_raw->>'ordinationBhikkhuniYear', 10) else '' end,
+    'eduOutside', public.bea_clean_hist_rows(p_raw->'eduOutside', 3),
+    'eduInside', public.bea_clean_hist_rows(p_raw->'eduInside', 3),
+    'meditationList', public.bea_clean_hist_rows(p_raw->'meditationList', 2)
+  );
   return v_res;
 end $$;
 

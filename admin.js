@@ -377,7 +377,7 @@
     if (els.moreSheet) els.moreSheet.hidden = true;
     renderTabs();
     renderTab();
-    try { window.scrollTo(0, 0); } catch (e) { /* 무시 */ }
+    B.scrollPageTo(0);
   }
   function goTab(id) { switchTab(id); }
 
@@ -552,7 +552,7 @@
       '<button type="button" class="stat-card stat-card--green" data-act="go-tab-filter" data-tab="list" data-filter="납부"><span class="stat-card__label">납부</span><span class="stat-card__num">' + paid.length + '건</span><span class="stat-card__sub">' + esc(B.won(sumFee(paid))) + '</span></button>' +
       '<button type="button" class="stat-card stat-card--slate" data-act="go-tab-filter" data-tab="list" data-filter="미확인"><span class="stat-card__label">미확인</span><span class="stat-card__num">' + unconfirmed.length + '건</span><span class="stat-card__sub">입금 확인 전</span></button>' +
       '<button type="button" class="stat-card stat-card--rose" data-act="go-tab-filter" data-tab="list" data-filter="미납"><span class="stat-card__label">미납</span><span class="stat-card__num">' + unpaid.length + '건</span><span class="stat-card__sub">실제 미입금</span></button>' +
-      '<button type="button" class="stat-card stat-card--amber" data-act="go-tab" data-tab="wait"><span class="stat-card__label">대기</span><span class="stat-card__num">' + activeWaits + '명</span><span class="stat-card__sub">승격 대기</span></button>' +
+      '<button type="button" class="stat-card stat-card--amber" data-act="go-tab" data-tab="wait"><span class="stat-card__label">대기</span><span class="stat-card__num">' + activeWaits + '명</span><span class="stat-card__sub">참여 대기</span></button>' +
       '<button type="button" class="stat-card stat-card--gray" data-act="go-tab" data-tab="cancel"><span class="stat-card__label">취소·환불</span><span class="stat-card__num">' + (pending + refunded) + '건</span><span class="stat-card__sub">대기 ' + pending + ' · 완료 ' + refunded + '</span></button>' +
       '</div>';
 
@@ -592,7 +592,8 @@
         } else if (a.status !== A.ui.statusFilter) return false;
       }
       if (!q) return true;
-      var hay = [a.dharmaName, a.temple, a.phone, a.depositor].join(' ').toLowerCase();
+      var ex = B.extInfo(a);
+      var hay = [a.dharmaName, ex.secularName, a.temple, a.phone, a.depositor].join(' ').toLowerCase();
       if (hay.indexOf(q) !== -1) return true;
       if (qd.length >= 3 && B.onlyDigits(a.phone).indexOf(qd) !== -1) return true;
       return false;
@@ -701,6 +702,32 @@
     var box = $('listResults'); if (box) box.innerHTML = appsResultsHtml(list);
   }
 
+  /* 수행이력서(1안) 확장 항목으로 받은 값들의 상세 표시용 목록 (없는 항목은 숨김) */
+  function extDetailKvHtml(obj) {
+    var ex = B.extInfo(obj);
+    var h = '';
+    if (ex.secularName) h += kv('성명(속명)', ex.secularName);
+    if (ex.dharmaRank) h += kv('법계', ex.dharmaRank);
+    if (ex.angoCount !== '') h += kv('안거', ex.angoCount + '회');
+    var ord = B.ordinationText(ex);
+    if (ord) h += kv('수계년도', ord);
+    if (ex.address) h += kv('주소', ex.address);
+    return h;
+  }
+  function extHistKvHtml(obj) {
+    var ex = B.extInfo(obj);
+    var h = '';
+    var outLines = B.eduLines(ex.eduOutside);
+    var inLines = B.eduLines(ex.eduInside);
+    var medLines = B.medLines(ex.meditationList);
+    if (outLines.length) h += kv('학력 · 외전', outLines.join('\n'));
+    if (inLines.length) h += kv('학력 · 내전', inLines.join('\n'));
+    if (!inLines.length && obj.jeonHistory) h += kv('내전 이력', obj.jeonHistory || '');
+    if (medLines.length) h += kv('명상·참선수행', medLines.join('\n'));
+    if (!medLines.length && obj.practiceHistory) h += kv('선방·수행이력', obj.practiceHistory || '');
+    return h;
+  }
+
   function openDetail(appNoOrObj) {
     var a = (typeof appNoOrObj === 'string') ? findApp(appNoOrObj) : appNoOrObj;
     if (!a) return;
@@ -711,6 +738,7 @@
     body += kv('번호', serialOf(a) + '번');
     body += kv('상태', B.appBadge(a.status, true), true);
     body += kv('법명', a.dharmaName);
+    body += extDetailKvHtml(a);
     body += kv('소속', a.temple);
     if (hasLodging()) body += kv('숙식', lodgingBadge(a), true);
     body += kv('세납 / 법납', a.birthYear + ' / ' + a.ordYear);
@@ -726,10 +754,9 @@
     if (cancelRec && cancelRec.refundAccount) body += kv('환불 계좌', '<span>' + esc(cancelRec.refundAccount) + '</span> ' + copyAccountBtnHtml(cancelRec.refundAccount), true);
     body += '</dl>';
     body += '<div class="modal-section-title">수행 이력 · 신청 내용</div><dl class="kv">';
-    body += kv('내전 이력', a.jeonHistory || '');
-    body += kv('선방·수행이력', a.practiceHistory || '');
-    body += kv('교육 신청이유', a.reason || '');
-    body += kv('질문', a.question || '');
+    body += extHistKvHtml(a);
+    body += kv('목표점', a.reason || '');
+    body += kv('강사님께 질문', a.question || '');
     body += extraHtml;
     body += '</dl>';
     body += '<div class="modal-section-title">관리자 메모</div>' +
@@ -878,7 +905,7 @@
     var inactive = A.waits.filter(function (w) { return !(w.status === '대기' || w.status === '연락완료'); })
       .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
 
-    var h = tabHead('대기자', '승격하면 미확인 신청으로 옮겨지고 순번은 자동으로 다시 매겨집니다.');
+    var h = tabHead('대기자', '참여를 누르면 참가자(미확인 신청)로 올라가고, 대기 순번은 자동으로 다시 매겨집니다.');
     if (!active.length) h += '<div class="notice">지금 대기 중인 신청이 없습니다.</div>';
     h += '<div class="wait-list">';
     active.forEach(function (w) {
@@ -896,14 +923,14 @@
           '<span><b>세납/법납</b>' + esc(w.birthYear) + ' / ' + esc(w.ordYear) + '</span>' +
           '<span><b>신청일시</b>' + esc(w.createdAt) + '</span>' +
         '</div>' +
-        '<details class="wait-details"><summary>신청이유 · 질문 · 수행 이력 보기</summary><dl class="kv">' +
-          kv('내전 이력', w.jeonHistory || '') + kv('선방·수행이력', w.practiceHistory || '') +
-          kv('교육 신청이유', w.reason || '') + kv('질문', w.question || '') + extraKvHtml(w.extra) +
+        '<details class="wait-details"><summary>목표점 · 질문 · 수행 이력 보기</summary><dl class="kv">' +
+          extDetailKvHtml(w) + extHistKvHtml(w) +
+          kv('목표점', w.reason || '') + kv('강사님께 질문', w.question || '') + extraKvHtml(w.extra) +
         '</dl></details>' +
-        '<div class="wait-card__actions">' +
-          '<button type="button" class="btn btn--green" data-act="promote-wait" data-no="' + esc(wk) + '">승격</button>' +
-          '<label class="check-inline"><input type="checkbox" data-act="wait-contact" data-no="' + esc(wk) + '"' + (contacted ? ' checked' : '') + '><span>연락완료</span></label>' +
-          '<button type="button" class="btn btn--gray" data-act="remove-wait" data-no="' + esc(wk) + '">삭제</button>' +
+        '<div class="wait-actions">' +
+          '<button type="button" class="btn btn--green wait-act" data-act="promote-wait" data-no="' + esc(wk) + '">참여</button>' +
+          '<button type="button" class="btn wait-act wait-act--contact' + (contacted ? ' is-done' : '') + '" data-act="wait-contact-toggle" data-no="' + esc(wk) + '" aria-pressed="' + (contacted ? 'true' : 'false') + '" aria-label="' + (contacted ? '연락 완료 (다시 누르면 연락 전으로)' : '연락 (누르면 완료로)') + '">' + (contacted ? '완료' : '연락') + '</button>' +
+          '<button type="button" class="btn btn--gray wait-act" data-act="remove-wait" data-no="' + esc(wk) + '">취소</button>' +
         '</div>' +
         '<div class="memo-row"><input class="input" data-memo-for="' + esc(wk) + '" maxlength="500" placeholder="연락 메모" value="' + esc(w.memo || '') + '" aria-label="대기자 연락 메모"><button type="button" class="btn btn--ghost btn--sm" data-act="save-wait-memo" data-no="' + esc(wk) + '">저장</button></div>' +
       '</div>';
@@ -911,10 +938,10 @@
     h += '</div>';
 
     if (inactive.length) {
-      h += '<div class="card panel" style="margin-top:20px"><div class="panel__title">승격·취소된 대기자 ' + inactive.length + '명</div>';
+      h += '<div class="card panel" style="margin-top:20px"><div class="panel__title">참여·취소된 대기자 ' + inactive.length + '명</div>';
       inactive.forEach(function (w) {
         var badge = w.status === '승격'
-          ? '<span class="badge badge--green">참가자 승격' + (w.promotedAppNo ? ' · 번호 ' + esc(serialOfAppNo(w.promotedAppNo)) : '') + '</span>'
+          ? '<span class="badge badge--green">참여' + (w.promotedAppNo ? ' · 번호 ' + esc(serialOfAppNo(w.promotedAppNo)) : '') + '</span>'
           : '<span class="badge badge--gray">취소됨</span>';
         h += '<div class="acc-row"><div class="acc-row__main"><span class="acc-row__id">' + esc(w.dharmaName) + '</span><span class="acc-row__name">' + esc(w.temple) + ' · 번호 ' + esc(waitSerial(w)) + '</span>' + badge + '</div>' +
           '<div class="acc-row__actions">' + telA(w.phone) + '</div></div>';
@@ -928,13 +955,13 @@
     var w = findWait(waitNo);
     if (!w) return;
     B.confirmModal({
-      title: '승격',
+      title: '참여',
       body: '<p><b>' + esc(w.dharmaName) + '</b> 스님 (대기 ' + (w.waitOrder || '-') + '번)을 참가자로 올리시겠습니까?</p><p>상태는 <b>미확인</b>이 되고 순번은 자동으로 다시 매겨집니다.</p>',
-      okLabel: '승격', okCls: 'btn--green', cancelLabel: '닫기'
+      okLabel: '참여', okCls: 'btn--green', cancelLabel: '닫기'
     }).then(function (ok) {
       if (!ok) return;
       B.callApi('promoteWaitlist', { token: A.token, eduId: A.eduId, waitNo: waitNo }).then(function (res) {
-        if (!res.ok) { B.toast(res.message || '승격하지 못했습니다.', true); return; }
+        if (!res.ok) { B.toast(res.message || '참여 처리하지 못했습니다.', true); return; }
         B.toast(w.dharmaName + ' 스님을 참가자로 올렸습니다. (번호 ' + B.serialText(res.application.appNo) + ')');
         refreshAll();
       });
@@ -946,7 +973,7 @@
     if (!w) return;
     B.callApi('setWaitStatus', { token: A.token, eduId: A.eduId, waitNo: waitNo, contacted: contacted }).then(function (res) {
       if (!res.ok) { B.toast(res.message || '변경하지 못했습니다.', true); return; }
-      B.toast(contacted ? w.dharmaName + ' 님을 연락완료로 표시했습니다.' : '연락완료를 해제했습니다.');
+      B.toast(contacted ? w.dharmaName + ' 님을 연락 완료로 표시했습니다.' : '연락 전으로 되돌렸습니다.');
       refreshAll();
     });
   }
@@ -967,14 +994,14 @@
     var w = findWait(waitNo);
     if (!w) return;
     B.confirmModal({
-      title: '삭제',
-      body: '<p><b>' + esc(w.dharmaName) + '</b> 스님 (대기 ' + (w.waitOrder || '-') + '번)의 대기 신청을 취소 처리하시겠습니까?</p>',
+      title: '취소',
+      body: '<p><b>' + esc(w.dharmaName) + '</b> 스님 (대기 ' + (w.waitOrder || '-') + '번)의 대기 신청을 취소할까요?</p>',
       okLabel: '취소', okCls: 'btn--rose-soft', cancelLabel: '닫기'
     }).then(function (ok) {
       if (!ok) return;
       B.callApi('removeWait', { token: A.token, eduId: A.eduId, waitNo: waitNo, reason: '관리자 취소' }).then(function (res) {
         if (!res.ok) { B.toast(res.message || '취소하지 못했습니다.', true); return; }
-        B.toast('대기 신청을 취소 처리했습니다.');
+        B.toast('대기 신청을 취소했습니다.');
         refreshAll();
       });
     });
@@ -1192,15 +1219,25 @@
       { label: '작성일시', value: B.nowStamp(), note: '' }
     ]);
 
+    /* 수행이력서(1안) 확장 항목 — 엑셀 최종참가명단에 추가되는 열 */
+    var EXTRA_COLS = ['성명(속명)', '법계', '안거', '주소', '수계(사미·사미니계)', '수계(비구·비구니계)', '학력·외전', '학력·내전', '명상·참선수행', '목표점'];
     var finalHeader = ['번호', '법명', '소속'];
     if (hasLodging()) finalHeader.push('숙식');
     finalHeader = finalHeader.concat(['연락처', '입금일', '입금자', '금액', '상태']);
+    finalHeader = finalHeader.concat(EXTRA_COLS);
     finalHeader = finalHeader.concat(qs.map(function (q) { return q.label; }));
 
     var finalRows = included.map(function (a) {
+      var ex = B.extInfo(a);
       var row = [serialOf(a), a.dharmaName, a.temple];
       if (hasLodging()) row.push(lodgingLabel(a));
       row = row.concat([a.phone, a.depositDate || '', a.depositor || '', feeOf(a), a.status]);
+      row = row.concat([
+        ex.secularName, ex.dharmaRank, ex.angoCount === '' ? '' : Number(ex.angoCount), ex.address,
+        ex.ordinationSaminiYear, ex.ordinationBhikkhuniYear,
+        B.eduLines(ex.eduOutside).join('\n'), B.eduLines(ex.eduInside).join('\n'), B.medLines(ex.meditationList).join('\n'),
+        a.reason || ''
+      ]);
       row = row.concat(qs.map(function (q) { return extraCell(a, q); }));
       return row;
     });
@@ -1208,6 +1245,7 @@
     var totalRow = ['합계', included.length + '명', ''];
     if (hasLodging()) totalRow.push('숙식 ' + lc.stay + '명 · 통학 ' + lc.commute + '명');
     totalRow = totalRow.concat(['', '', '', sumFee(included), '']);
+    totalRow = totalRow.concat(EXTRA_COLS.map(function () { return ''; }));
     totalRow = totalRow.concat(qs.map(function () { return ''; }));
 
     var excludedHeader = ['번호', '법명', '소속', '숙식', '연락처', '입금일', '입금자', '금액', '상태', '취소사유', '환불은행', '환불계좌', '예금주', '요청일시', '환불완료일시', '처리자'];
@@ -1223,7 +1261,9 @@
   var XLSX_COL_W = {
     '번호': 6, '법명': 10, '소속': 16, '숙식': 7, '연락처': 14, '입금일': 12, '입금자': 11,
     '금액': 12, '상태': 12, '취소사유': 24, '환불은행': 12, '환불계좌': 20, '예금주': 10,
-    '요청일시': 17, '환불완료일시': 17, '처리자': 10
+    '요청일시': 17, '환불완료일시': 17, '처리자': 10,
+    '성명(속명)': 12, '법계': 10, '안거': 7, '주소': 28, '수계(사미·사미니계)': 14, '수계(비구·비구니계)': 14,
+    '학력·외전': 28, '학력·내전': 28, '명상·참선수행': 24, '목표점': 32
   };
   function xlsxColWidth(header) { return { width: XLSX_COL_W[header] || 20 }; }
 
@@ -1263,7 +1303,7 @@
           var cell = ws.getCell(r.number, c);
           cell.font = baseFont(isTotal);
           cell.border = BORDER;
-          cell.alignment = { horizontal: 'left', vertical: 'middle' };
+          cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
           if (isTotal) cell.fill = TOTAL_FILL;
           if (c === moneyCol) {
             if (typeof cell.value === 'number') styleMoney(cell, isTotal);
@@ -1394,32 +1434,50 @@
       return h;
     }
 
-    /* 열 폭(합 100%): 번호 4 · 법명 8 · 세납/법납 8 · 소속 11 · 연락처 12 · 숙식 8 · 입금/상태 13 · 내전·수행 18 · 이유·질문 18 */
+    /* 열 폭(합 100%): 번호 4 · 법명·속명 9 · 세납/법납·수계 9 · 소속·주소 12 · 연락처 11 · 숙식 7 · 입금/상태 12 · 수행이력서 20 · 목표점·질문 16 */
     var cols = [
       { label: '번호', w: 4, cls: 'c-no' },
-      { label: '법명', w: 8 },
-      { label: '세납/법납', w: 8, cls: 'c-no' },
-      { label: '소속', w: 11 },
-      { label: '연락처', w: 12, cls: 'c-no' },
-      { label: '숙식', w: 8, cls: 'c-no' },
-      { label: '입금/상태', w: 13 },
-      { label: '내전·수행이력', w: 18 },
-      { label: '신청이유·질문', w: 18 }
+      { label: '법명·속명', w: 9 },
+      { label: '세납/법납·수계', w: 9, cls: 'c-no' },
+      { label: '소속·주소', w: 12 },
+      { label: '연락처', w: 11, cls: 'c-no' },
+      { label: '숙식', w: 7, cls: 'c-no' },
+      { label: '입금/상태', w: 12 },
+      { label: '수행이력서(외전·내전·수행)', w: 20 },
+      { label: '목표점·질문', w: 16 }
     ];
     h += '<table class="report-table"><colgroup>' + cols.map(function (c) { return '<col style="width:' + c.w + '%">'; }).join('') + '</colgroup><thead><tr>' +
       cols.map(function (c) { return '<th>' + esc(c.label) + '</th>'; }).join('') +
       '</tr></thead><tbody>';
 
     apps.forEach(function (a) {
-      var history = '내전: ' + (a.jeonHistory || '-') + '\n수행: ' + (a.practiceHistory || '-');
-      var content = '이유: ' + (a.reason || '-') + (a.question ? '\n질문: ' + a.question : '');
-      qs.forEach(function (q) { var v = extraCell(a, q); content += '\n' + q.label + ': ' + (v === '' ? '-' : v); });
+      var ex = B.extInfo(a);
+      var outLines = B.eduLines(ex.eduOutside), inLines = B.eduLines(ex.eduInside), medLines = B.medLines(ex.meditationList);
+      var nameCell = a.dharmaName;
+      if (ex.secularName) nameCell += '\n속명 ' + ex.secularName;
+      var rankAngo = [ex.dharmaRank, ex.angoCount !== '' ? '안거 ' + ex.angoCount + '회' : ''].filter(Boolean).join(' · ');
+      if (rankAngo) nameCell += '\n' + rankAngo;
+      var birthCell = a.birthYear + ' / ' + a.ordYear;
+      if (ex.ordinationSaminiYear) birthCell += '\n사미 ' + ex.ordinationSaminiYear;
+      if (ex.ordinationBhikkhuniYear) birthCell += '\n비구 ' + ex.ordinationBhikkhuniYear;
+      var templeCell = a.temple + (ex.address ? '\n주소 ' + ex.address : '');
+      var histLines = [];
+      if (outLines.length) histLines.push('외전: ' + outLines.join('\n'));
+      if (inLines.length) histLines.push('내전: ' + inLines.join('\n'));
+      if (medLines.length) histLines.push('수행: ' + medLines.join('\n'));
+      if (!inLines.length && a.jeonHistory) histLines.push('내전: ' + a.jeonHistory);
+      if (!medLines.length && a.practiceHistory) histLines.push('수행: ' + a.practiceHistory);
+      var history = histLines.length ? histLines.join('\n') : '-';
+      var contentLines = ['목표: ' + (a.reason || '-')];
+      if (a.question) contentLines.push('질문: ' + a.question);
+      qs.forEach(function (q) { var v = extraCell(a, q); contentLines.push(q.label + ': ' + (v === '' ? '-' : v)); });
+      var content = contentLines.join('\n');
       var money = a.status + '\n' + (a.depositDate || '-') + ' · ' + (a.depositor || '-');
       h += '<tr>' +
         '<td class="c-no">' + esc(serialOf(a)) + '</td>' +
-        '<td><b>' + esc(a.dharmaName) + '</b></td>' +
-        '<td class="c-no">' + esc(a.birthYear) + ' / ' + esc(a.ordYear) + '</td>' +
-        '<td>' + esc(a.temple) + '</td>' +
+        '<td><b>' + esc(a.dharmaName) + '</b>' + (nameCell.length > String(a.dharmaName).length ? esc(nameCell.slice(String(a.dharmaName).length)) : '') + '</td>' +
+        '<td class="c-no">' + esc(birthCell) + '</td>' +
+        '<td>' + esc(templeCell) + '</td>' +
         '<td class="c-no">' + esc(a.phone) + '</td>' +
         '<td class="c-no">' + esc(hasLodging() ? lodgingLabel(a) : '-') + '</td>' +
         '<td class="c-status">' + esc(money) + '</td>' +
@@ -2242,6 +2300,10 @@
       renderTab();
     }
     else if (act === 'promote-wait') { var wp = waitByKey(el.dataset.no); if (wp) promoteWait(wp.waitNo); }
+    else if (act === 'wait-contact-toggle') {
+      var wct = waitByKey(el.dataset.no);
+      if (wct) setWaitContact(wct.waitNo, wct.status !== '연락완료');
+    }
     else if (act === 'remove-wait') { var wr = waitByKey(el.dataset.no); if (wr) removeWait(wr.waitNo); }
     else if (act === 'save-wait-memo') { var wm = waitByKey(el.dataset.no); if (wm) saveWaitMemo(wm.waitNo, el.dataset.no); }
     else if (act === 'refund-done') { var cr = cancelByKey(el.dataset.no); if (cr) confirmRefund(cr.cancelNo); }

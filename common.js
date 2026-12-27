@@ -209,6 +209,104 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 스크롤 — 모바일은 .app-scroll 내부 스크롤(100dvh), PC는 window 스크롤
+  // ---------------------------------------------------------------------------
+
+  function isMobileShell() {
+    try { return !!(window.matchMedia && window.matchMedia('(max-width: 760px)').matches); } catch (e) { return false; }
+  }
+  /* 지금 스크롤을 담당하는 요소: 모바일 .app-scroll / PC null(window) */
+  function scrollEl() {
+    if (!isMobileShell()) return null;
+    var el = document.getElementById('appScroll');
+    return el || null;
+  }
+  function getScrollTop() {
+    var el = scrollEl();
+    if (el) return el.scrollTop || 0;
+    return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+  }
+  function getViewportHeight() {
+    var el = scrollEl();
+    if (el) return el.clientHeight || window.innerHeight;
+    return window.innerHeight;
+  }
+  function getScrollHeight() {
+    var el = scrollEl();
+    if (el) return el.scrollHeight;
+    return document.documentElement.scrollHeight;
+  }
+  function scrollPageTo(top, opts) {
+    opts = opts || {};
+    var behavior = opts.behavior || (opts.smooth ? 'smooth' : 'auto');
+    var y = Math.max(0, Number(top) || 0);
+    var el = scrollEl();
+    if (el) {
+      if (behavior === 'smooth' && el.scrollTo) el.scrollTo({ top: y, behavior: 'smooth' });
+      else el.scrollTop = y;
+      return;
+    }
+    try { window.scrollTo({ top: y, behavior: behavior }); } catch (e) { window.scrollTo(0, y); }
+  }
+  /* 스크롤 이벤트 듣기 — window 와 .app-scroll 둘 다 (화면 폭이 바뀌어도 그대로 동작) */
+  function onPageScroll(fn, opts) {
+    window.addEventListener('scroll', fn, opts);
+    var el = document.getElementById('appScroll');
+    if (el) el.addEventListener('scroll', fn, opts);
+  }
+  function offPageScroll(fn, opts) {
+    window.removeEventListener('scroll', fn, opts);
+    var el = document.getElementById('appScroll');
+    if (el) el.removeEventListener('scroll', fn, opts);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 수행이력서(1안) 확장 항목 — extra JSONB 안의 새 키 읽기 (없으면 빈 값)
+  // ---------------------------------------------------------------------------
+
+  function extraText(v) { return (v === null || v === undefined) ? '' : String(v).trim(); }
+  function extraRows(v) {
+    if (!Array.isArray(v)) return [];
+    return v.filter(function (x) { return x && typeof x === 'object'; });
+  }
+  function extInfo(obj) {
+    var ex = (obj && obj.extra && typeof obj.extra === 'object') ? obj.extra : {};
+    return {
+      secularName: extraText(ex.secularName),
+      dharmaRank: extraText(ex.dharmaRank),
+      angoCount: extraText(ex.angoCount),
+      address: extraText(ex.address),
+      ordinationSaminiYear: extraText(ex.ordinationSaminiYear),
+      ordinationBhikkhuniYear: extraText(ex.ordinationBhikkhuniYear),
+      eduOutside: extraRows(ex.eduOutside),
+      eduInside: extraRows(ex.eduInside),
+      meditationList: extraRows(ex.meditationList)
+    };
+  }
+  /* 학력 한 줄 → '학교명 · 수학 기간 · 비고(전공)' */
+  function eduRowLine(r) {
+    return [extraText(r && r.school), extraText(r && r.period), extraText(r && r.major)].filter(Boolean).join(' · ');
+  }
+  /* 명상·참선수행 한 줄 → '기관명 · 수행 기간' */
+  function medRowLine(r) {
+    return [extraText(r && r.org), extraText(r && r.period)].filter(Boolean).join(' · ');
+  }
+  function eduLines(rows) { return (rows || []).map(eduRowLine).filter(Boolean); }
+  function medLines(rows) { return (rows || []).map(medRowLine).filter(Boolean); }
+  function linesText(lines) { return (lines || []).filter(Boolean).join('\n'); }
+  /* 수계년도 표시용: '사미·사미니계 1998 / 비구·비구니계 2004' */
+  function ordinationText(x) {
+    var a = [];
+    if (x.ordinationSaminiYear) a.push('사미·사미니계 ' + x.ordinationSaminiYear);
+    if (x.ordinationBhikkhuniYear) a.push('비구·비구니계 ' + x.ordinationBhikkhuniYear);
+    return a.join(' / ');
+  }
+  function hasExtInfo(x) {
+    return !!(x && (x.secularName || x.dharmaRank || x.angoCount || x.address || x.ordinationSaminiYear || x.ordinationBhikkhuniYear ||
+      x.eduOutside.length || x.eduInside.length || x.meditationList.length));
+  }
+
+  // ---------------------------------------------------------------------------
   // 이름표
   // ---------------------------------------------------------------------------
 
@@ -628,6 +726,10 @@
     hasServer: hasServer, serverLabel: serverLabel, callApi: callApi, sleep: sleep,
     toast: toast, openModal: openModal, closeModal: closeModal, infoDialog: infoDialog, confirmModal: confirmModal,
     copyText: copyText, copyWithToast: copyWithToast, downloadFile: downloadFile,
+    isMobileShell: isMobileShell, scrollEl: scrollEl, getScrollTop: getScrollTop, getViewportHeight: getViewportHeight,
+    getScrollHeight: getScrollHeight, scrollPageTo: scrollPageTo, onPageScroll: onPageScroll, offPageScroll: offPageScroll,
+    extInfo: extInfo, eduRowLine: eduRowLine, medRowLine: medRowLine, eduLines: eduLines, medLines: medLines,
+    linesText: linesText, ordinationText: ordinationText, hasExtInfo: hasExtInfo, extraText: extraText,
     getMyAll: getMyAll, myForEdu: myForEdu, saveMyRecord: saveMyRecord, patchMyRecord: patchMyRecord
   };
 
