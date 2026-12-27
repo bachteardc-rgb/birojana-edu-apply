@@ -448,6 +448,14 @@
   function infoRow(label, valueHtml) {
     return '<div class="info-row"><dt>' + esc(label) + '</dt><dd>' + valueHtml + '</dd></div>';
   }
+  /* [v2.5] 안내 표 '장소' 행 — 주소는 아래 '오시는 길' 한 곳에만 보이게, 괄호 안 시설명만 짧게 */
+  function placeShort(loc) {
+    var s = String(loc || '').trim();
+    if (!s) return '';
+    var m = /\(([^()]+)\)\s*$/.exec(s);
+    if (m) return m[1].trim();
+    return s;
+  }
 
   /* 오시는 길 — 검증된 공식 위치 정보만 사용 (2026-12-27 확인: 카카오 place_id 11059692 · cosmicbuddha.kr) */
   var LOCATION = {
@@ -482,10 +490,12 @@
     var re = new RegExp('(' + tokens.join('|') + ')', 'g');
     return esc(text).split('\n').map(function (line) { return line.replace(re, '<b>$1</b>'); }).join('<br>');
   }
-  /* 주소 복사 · 카카오맵 · 길찾기 · 네이버지도 버튼 4개 (오시는 길 섹션·참가 안내 카드 공용) */
-  function locButtonsHtml() {
+  /* 주소 복사 · 카카오맵 · 길찾기 · 네이버지도 버튼 (오시는 길 섹션·참가 안내 카드 공용)
+     [v2.5] withCopy=false — 참가 안내 카드(완료·조회)에서는 '주소 복사'를 두지 않는다(본문 오시는 길 한 곳에만) */
+  function locButtonsHtml(withCopy) {
     var L = LOCATION;
-    return '<button type="button" class="btn btn--ghost loc-btn" data-action="copy-address" data-address="' + esc(L.addrRoad) + '">주소 복사</button>' +
+    var copyBtn = (withCopy === false) ? '' : '<button type="button" class="btn btn--ghost loc-btn" data-action="copy-address" data-address="' + esc(L.addrRoad) + '">주소 복사</button>';
+    return copyBtn +
       '<a class="btn btn--ghost loc-btn" href="' + esc(L.kakao) + '" target="_blank" rel="noopener">카카오맵</a>' +
       '<a class="btn loc-btn loc-btn--rose" href="' + esc(L.route) + '" target="_blank" rel="noopener">길찾기</a>' +
       '<a class="btn btn--ghost loc-btn" href="' + esc(L.naver) + '" target="_blank" rel="noopener">네이버지도</a>';
@@ -504,15 +514,14 @@
     h += '<div class="location-addr">' +
       '<p class="location-addr__label">주소</p>' +
       '<p class="location-addr__text">' + esc(L.addrFull) + '</p>' +
-      '<p class="location-addr__tel"><b>전화</b> ' + telLinksHtml() + '</p>' +
       '<p class="location-addr__map"><a class="link" href="' + esc(L.google) + '" target="_blank" rel="noopener">구글지도에서 보기</a></p>' +
     '</div>';
     h += '<div class="location-actions">' + locButtonsHtml() + '</div>';
     h += '<div class="location-transit"><div class="loc-transit__title">대중교통 안내</div><dl class="loc-transit__list">';
     h += transitRow(JOIN_MAP.ktxLabel, joinMapBold(JOIN_MAP.ktxText));
     h += transitRow(JOIN_MAP.subwayLabel, joinMapBold(JOIN_MAP.subwayText));
-    h += transitRow(JOIN_MAP.parkingLabel, esc(JOIN_MAP.parkingText) + '<br>' + telLinksHtml());
-    h += transitRow('전화', telLinksHtml());
+    /* [v2.5] 전화번호는 맨 위 [안내] 표 '문의' 한 곳에만 — 여기서는 번호 없이 주차 안내만 */
+    h += transitRow(JOIN_MAP.parkingLabel, esc(JOIN_MAP.parkingText));
     h += '</dl></div>';
     return h;
   }
@@ -539,7 +548,7 @@
       '이불·요·베개에는 본인 법명을 견출지에 적어 붙이고 사용해 주세요. (숙식 시)',
       '예불과 마지는 죽비로 합니다.'
     ],
-    closing: '그 외 궁금한 점이 있으시면 문의해 주세요. 2월 26일(금) 반갑게 뵙겠습니다.'
+    closing: '그 외 궁금한 점이 있으시면 아래 문의 번호로 연락해 주세요. 2월 26일(금) 반갑게 뵙겠습니다.'
   };
   function mapLinksText() {
     var L = LOCATION;
@@ -560,7 +569,7 @@
     h += '<dl class="join-map__list">';
     h += '<div class="join-map__row"><dt>' + esc(JOIN_MAP.ktxLabel) + '</dt><dd>' + joinMapBold(JOIN_MAP.ktxText) + '</dd></div>';
     h += '<div class="join-map__row"><dt>' + esc(JOIN_MAP.subwayLabel) + '</dt><dd>' + joinMapBold(JOIN_MAP.subwayText) + '</dd></div>';
-    h += '<div class="join-map__row"><dt>' + esc(JOIN_MAP.parkingLabel) + '</dt><dd>' + esc(JOIN_MAP.parkingText) + ' ' + telLinksHtml() + '</dd></div>';
+    h += '<div class="join-map__row"><dt>' + esc(JOIN_MAP.parkingLabel) + '</dt><dd>' + esc(JOIN_MAP.parkingText) + '</dd></div>';
     h += '</dl>';
     h += '<div class="location-actions join-map__actions">' + locButtonsHtml() + '</div>';
     h += '<p class="join-map__tel"><b>문의</b> ' + telLinksHtml() + '</p>';
@@ -575,7 +584,7 @@
     lines.push('', JOIN_NOTICE.closing, '', '<오시는 길 — ' + L.name + '>', L.addrFull);
     lines.push(JOIN_MAP.ktxLabel + ': ' + JOIN_MAP.ktxText);
     lines.push(JOIN_MAP.subwayLabel + ': ' + JOIN_MAP.subwayText);
-    lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText + ' (' + L.tel1 + ' · ' + L.tel2 + ')');
+    lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText);
     lines.push('문의: ' + L.tel1 + ' · ' + L.tel2);
     lines.push(mapLinksText());
     return lines.join('\n');
@@ -586,8 +595,8 @@
     var lines = ['[오시는 길] ' + L.name, L.addrFull];
     lines.push(JOIN_MAP.ktxLabel + ': ' + JOIN_MAP.ktxText);
     lines.push(JOIN_MAP.subwayLabel + ': ' + JOIN_MAP.subwayText);
-    lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText + ' (' + L.tel1 + ' · ' + L.tel2 + ')');
-    lines.push('전화: ' + L.tel1 + ' · ' + L.tel2);
+    lines.push(JOIN_MAP.parkingLabel + ': ' + JOIN_MAP.parkingText);
+    lines.push('문의: ' + L.tel1 + ' · ' + L.tel2);
     lines.push(mapLinksText());
     return lines.join('\n');
   }
@@ -705,7 +714,7 @@
       ? ('정원(' + view.cap + '명)이 마감되어 지금은 대기자로 접수됩니다.')
       : (view.canApply ? ('정원 ' + view.cap + '명 마감 후에는 대기자로 접수됩니다.') : ('선착순 ' + view.cap + '명 (마감 시 대기자 순번 등록)')));
     h += infoRow('참가비', '<strong>' + esc(B.feeText(edu.fee)) + '</strong>' + (Number(edu.fee) > 0 ? ' (' + esc(B.won(edu.fee)) + ')' : '') + ' <button type="button" class="link-btn" data-tab-target="sec-pay">입금 안내 보기</button>');
-    if (edu.location) h += infoRow('장소', esc(edu.location));
+    if (edu.location) h += infoRow('장소', esc(placeShort(edu.location)) + ' <button type="button" class="link-btn" data-action="goto-location">오시는 길 보기</button>');
     var contact = edu.contact || ((state.settings.orgName || '') + ' ' + (state.settings.defaultContact || '')).trim();
     if (contact) h += infoRow('문의', B.telLink(contact));
     h += '</dl>';
@@ -1436,6 +1445,7 @@
     else if (act === 'scroll-top') { B.scrollPageTo(0, { smooth: !prefersReducedMotion() }); }
     else if (act === 'copy-account') { var accDigits = B.extractAccountDigits(a.dataset.account || ''); B.copyWithToast(accDigits, '계좌번호 복사됨 (숫자만)'); }
     else if (act === 'goto-account') { var pb = $('payBox'); if (pb) pb.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' }); }
+    else if (act === 'goto-location') { var lc = $('sec-location'); if (lc) lc.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }); }
     else if (act === 'copy-address') { B.copyWithToast(a.dataset.address || '', '주소를 복사했습니다.'); }
     else if (act === 'copy-join-notice') { B.copyWithToast(joinNoticeCopyText(), '안내와 오시는 길을 복사했습니다.'); }
     else if (act === 'copy-location') { B.copyWithToast(locationCopyText(), '오시는 길을 복사했습니다.'); }
