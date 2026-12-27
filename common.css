@@ -1439,3 +1439,20 @@ html[data-font="150"] .admin-top__row { flex-wrap: wrap; }
 body.has-cta-bar .footer { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
 body.has-cta-bar .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 @media print { .cta-bar { display: none !important; } }
+
+/* ==========================================================================
+   [v2.1] 상단 3줄 고정 해소 — 앱 이름·편의 바는 스크롤에 사라지고 1줄 메뉴바만 맨 위 0px에 고정
+   ========================================================================== */
+.site-head { position: static; }
+.sec-tabs { top: 0; z-index: 35; }
+[data-sec], #secTabs, .apply-wrap { scroll-margin-top: calc(var(--tabs-h, 50px) + 12px); }
+
+@media (max-width: 760px) {
+  /* 1줄 메뉴바(안내·일정·강사·입금·신청·조회·취소) 6개 전부 잘림 0건 — 100% 글씨 기준 */
+  .sec-tabs__inner { width: 100%; padding: 6px 10px; gap: 4px; justify-content: space-between; }
+  .sec-tab { padding: 0 9px; font-size: 0.86rem; }
+  /* 편의 바: 보통 · 큰 · 아주 큰 · 선명한 색 4개가 한눈에 (버튼 글씨는 15px 고정) */
+  .comfort__inner { padding: 4px 10px; gap: 6px; justify-content: space-between; }
+  .comfort .seg { padding: 2px; gap: 2px; }
+  .comfort .seg__btn, .comfort__contrast { font-size: 15px; padding: 6px 9px; }
+}

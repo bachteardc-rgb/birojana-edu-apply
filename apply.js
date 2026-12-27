@@ -204,18 +204,12 @@
   }
 
   function updateStickyMetrics() {
-    var head = $('siteHead');
+    // 상단 앱 이름·편의 바(.site-head)는 이제 스크롤되면 사라진다 → 고정은 1줄 메뉴바(.sec-tabs)만
     var tabs = $('secTabs');
-    var hh = head ? Math.round(head.getBoundingClientRect().height) : 0;
     var th = tabs ? Math.round(tabs.getBoundingClientRect().height) : 0;
-    document.documentElement.style.setProperty('--head-h', hh + 'px');
+    document.documentElement.style.setProperty('--head-h', '0px');
     document.documentElement.style.setProperty('--tabs-h', th + 'px');
-    if (tabs) {
-      var tabbarH = Math.round(tabs.getBoundingClientRect().height);
-      document.documentElement.style.setProperty('--sticky-h', (hh + tabbarH) + 'px');
-    } else {
-      document.documentElement.style.setProperty('--sticky-h', hh + 'px');
-    }
+    document.documentElement.style.setProperty('--sticky-h', th + 'px');
   }
 
   function observeHeaderSize() {
@@ -245,8 +239,8 @@
 
     function runSpy() {
       if (state.ui.lookupOpen) return;
-      var head = $('siteHead'); var tb = $('secTabs');
-      var hh = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0);
+      var tb = $('secTabs');
+      var hh = (tb ? tb.offsetHeight : 0);
       var y = window.scrollY + hh + 24;
       var cur = secs[0].id;
       secs.forEach(function (s) {
@@ -266,8 +260,8 @@
     window.addEventListener('scroll', spyScrollHandler, { passive: true });
 
     if (!('IntersectionObserver' in window)) { setActive(secs[0].id); return; }
-    var head = $('siteHead'); var tb = $('secTabs');
-    var offset = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0);
+    var tb = $('secTabs');
+    var offset = (tb ? tb.offsetHeight : 0);
     spyObserver = new IntersectionObserver(function () { runSpy(); }, {
       root: null, rootMargin: '-' + Math.round(offset + 4) + 'px 0px -56% 0px', threshold: 0
     });
@@ -336,9 +330,9 @@
     }
     var st = $('ctaStatus'), btn = $('ctaBtn');
     if (!st || !btn) return;
-    var head = $('siteHead'), tb = $('secTabs');
-    // 탭으로 이동하면 섹션 제목이 고정 바 + 16px(scroll-margin) 아래에 오므로 그보다 살짝 더 아래를 기준으로 본다
-    var line = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0) + 24;
+    var tb = $('secTabs');
+    // 탭으로 이동하면 섹션 제목이 고정 메뉴바 + 12px(scroll-margin) 아래에 오므로 그보다 살짝 더 아래를 기준으로 본다
+    var line = (tb ? tb.offsetHeight : 0) + 24;
     var sec = $('sec-apply');
     var inForm = sec ? (sec.getBoundingClientRect().top <= line) : false;
     var statusText, btnText, showBtn = true;
