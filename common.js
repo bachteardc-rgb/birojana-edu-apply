@@ -314,14 +314,13 @@
   /* 구형 텍스트(jeonHistory·practiceHistory)에 섞인 연도·기간(1995~1999 · 2014~2020 · 6안거)을 떼어 낸다 */
   function stripHistPeriod(text) {
     return String(text || '').split('\n').map(function (line) {
-      var parts = line.split(/\s*·\s*/).filter(function (p) {
+      var parts = line.split(/\s*·\s*/).map(function (p) {
         var t = String(p || '').trim();
-        if (!t) return false;
-        if (/\d{4}/.test(t)) return false;       /* 2013 · 2014~2020 같은 연도·기간 */
-        if (/^\d+\s*안거$/.test(t)) return false; /* 6안거 */
-        t = t.replace(/\s*\d+\s*안거/g, '').trim(); /* '석남사외 6안거' → '석남사외' */
-        return !!t;
-      });
+        if (!t) return '';
+        if (/\d{4}/.test(t)) return '';          /* 2013 · 2014~2020 같은 연도·기간 */
+        if (/^\d+\s*안거$/.test(t)) return '';   /* 6안거 */
+        return t.replace(/\s*\d+\s*안거/g, '').trim(); /* '석남사외 6안거' → '석남사외' */
+      }).filter(Boolean);
       return parts.join(' · ');
     }).filter(Boolean).join('\n');
   }

@@ -1277,9 +1277,13 @@
       var row = [serialOf(a), a.status, a.dharmaName, ex.secularName, ex.dharmaRank, a.birthYear, a.ordYear,
         ex.angoCount === '' ? '' : Number(ex.angoCount), a.temple];
       if (hasLodging()) row.push(lodgingLabel(a));
+      /* 배열이 있으면 새 배열, 없으면 구형 텍스트(jeonHistory·practiceHistory)에서 연도·기간만 떼어낸 값 */
+      var outTxt = B.eduLines(ex.eduOutside).join('\n');
+      var inTxt = B.eduLines(ex.eduInside, 'inside').join('\n') || (a.jeonHistory ? B.stripHistPeriod(a.jeonHistory) : '');
+      var medTxt = B.medLines(ex.meditationList).join('\n') || (a.practiceHistory ? B.stripHistPeriod(a.practiceHistory) : '');
       row = row.concat([
         a.phone, a.depositDate || '', a.depositor || '', feeOf(a),
-        B.eduLines(ex.eduOutside).join('\n'), B.eduLines(ex.eduInside, 'inside').join('\n'), B.medLines(ex.meditationList).join('\n'),
+        outTxt, inTxt, medTxt,
         a.reason || '', a.question || ''
       ]);
       row = row.concat(qs.map(function (q) { return extraCell(a, q); }));
