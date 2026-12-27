@@ -26,6 +26,8 @@ demo-store.js                  체험 모드(미연동) 내장 저장소·모의
 vercel.json  robots.txt
 supabase/
   schema.sql                   표 8개 + bea_api RPC + RLS + 시드 (기본 백엔드)
+  storage.sql                  (선택) 포스터 버킷 bea-posters + 업로드 정책
+  verify.sql                   설치 확인(bea_* · teh_* 건수와 RLS)
   배포_안내.md
 gas/
   Code.gs  appsscript.json  배포_안내.md   구글 시트 백업 백엔드
