@@ -5,8 +5,8 @@
   'use strict';
 
   var STORE_KEY = 'bea_demo_v1';
-  var VERSION = 1;
-  var SESSION_MS = 6 * 3600 * 1000;
+  var VERSION = 2;
+  var SESSION_MS = 365 * 24 * 3600 * 1000; // 365일 자동 로그인
   var IDEM_MS = 10 * 60 * 1000;
 
   // ---------------------------------------------------------------------------
@@ -109,30 +109,29 @@
     };
 
     var questions = [
-      { id: 'q1', eduId: DEMO_EDU_ID, label: '숙식 여부', type: 'select', options: ['숙식 신청', '당일 통학', '추후 확인'], required: true, order: 1 },
-      { id: 'q2', eduId: DEMO_EDU_ID, label: '사전 안내 사항(식이 제한 등)', type: 'text', options: [], required: false, order: 2 }
+      { id: 'q1', eduId: DEMO_EDU_ID, label: '숙식 여부', type: 'select', options: ['숙식 신청', '당일 통학'], required: true, order: 1 }
     ];
 
     // 가상 스님 법명 + 010-0000-XXXX 더미 번호
     var specs = [
-      { no: 1, dharmaName: '묘안', birthYear: 62, ordYear: 35, temple: '청련사', depositDate: '2026-12-20', depositor: '묘안', status: '납부확인', createdAt: '2026-12-20 10:12', checkedAt: '2026-12-20 11:30',
-        jeonHistory: '은사 스님 은사로 득도, 청련사 선원 2안거', practiceHistory: '하안거·동안거 6회, 화두 참선', reason: '조사선의 흐름을 차분히 정리하고 싶어 신청했습니다.', question: '아비담마 강의는 교재가 따로 있습니까?', extra: { q1: '숙식 신청', q2: '' } },
-      { no: 2, dharmaName: '정혜', birthYear: 58, ordYear: 28, temple: '연화사', depositDate: '2026-12-20', depositor: '정혜', status: '납부확인', createdAt: '2026-12-20 14:40', checkedAt: '2026-12-21 09:10',
-        jeonHistory: '강원 졸업 후 선원 정진', practiceHistory: '간화선 수행 8년', reason: '수행 중 마음의 정의가 늘 궁금해서 등현스님 강좌를 기다렸습니다.', question: '', extra: { q1: '숙식 신청', q2: '견과류 알레르기가 있습니다.' } },
-      { no: 3, dharmaName: '보현', birthYear: 49, ordYear: 21, temple: '묘덕사', depositDate: '2026-12-21', depositor: '보현', status: '납부확인', createdAt: '2026-12-21 08:55', checkedAt: '2026-12-21 10:00',
-        jeonHistory: '승가대학원 석사과정', practiceHistory: '위빠사나 및 조사선 병행', reason: '초기불교와 조사선을 함께 공부할 기회라 참여하고 싶습니다.', question: '일자별 강좌 시간표를 알 수 있을까요?', extra: { q1: '숙식 신청', q2: '' } },
-      { no: 4, dharmaName: '혜광', birthYear: 66, ordYear: 40, temple: '정수사', depositDate: '2026-12-21', depositor: '혜광(정수사)', status: '납부확인', createdAt: '2026-12-21 13:22', checkedAt: '2026-12-21 14:05',
-        jeonHistory: '율원·강원 졸업, 정수사 주지', practiceHistory: '염불과 간화선 수행', reason: '대중 일정을 비우고 오랜만에 강좌를 듣기 위해 신청합니다.', question: '', extra: { q1: '숙식 신청', q2: '' } },
-      { no: 5, dharmaName: '자비', birthYear: 55, ordYear: 30, temple: '보리사', depositDate: '2026-12-22', depositor: '자비', status: '납부확인', createdAt: '2026-12-22 09:30', checkedAt: '2026-12-22 10:20',
-        jeonHistory: '강원 졸업', practiceHistory: '선원 안거 10회', reason: '견심과 견성, 유식·중관 강의가 기대되어 신청합니다.', question: '현장 등록도 가능한가요?', extra: { q1: '숙식 신청', q2: '채식만 가능합니다.' } },
-      { no: 6, dharmaName: '일화', birthYear: 44, ordYear: 18, temple: '청련사', depositDate: '2026-12-22', depositor: '일화', status: '미납', createdAt: '2026-12-22 16:05', checkedAt: '',
-        jeonHistory: '은사 스님 은사로 득도, 포교 활동', practiceHistory: '염불 수행 5년', reason: '포교 현장에서 신도들에게 조사선을 쉽게 전하고 싶습니다.', question: '', extra: { q1: '숙식 신청', q2: '' } },
+      { no: 1, dharmaName: '묘안', birthYear: 62, ordYear: 35, temple: '청련사', depositDate: '2026-12-20', depositor: '묘안', status: '납부', createdAt: '2026-12-20 10:12', checkedAt: '2026-12-20 11:30',
+        jeonHistory: '은사 스님 은사로 득도, 청련사 선원 2안거', practiceHistory: '하안거·동안거 6회, 화두 참선', reason: '조사선의 흐름을 차분히 정리하고 싶어 신청했습니다.', question: '아비담마 강의는 교재가 따로 있습니까?', extra: { q1: '숙식 신청' } },
+      { no: 2, dharmaName: '정혜', birthYear: 58, ordYear: 28, temple: '연화사', depositDate: '2026-12-20', depositor: '정혜', status: '납부', createdAt: '2026-12-20 14:40', checkedAt: '2026-12-21 09:10',
+        jeonHistory: '강원 졸업 후 선원 정진', practiceHistory: '간화선 수행 8년', reason: '수행 중 마음의 정의가 늘 궁금해서 등현스님 강좌를 기다렸습니다.', question: '', extra: { q1: '숙식 신청' } },
+      { no: 3, dharmaName: '보현', birthYear: 49, ordYear: 21, temple: '묘덕사', depositDate: '2026-12-21', depositor: '보현', status: '납부', createdAt: '2026-12-21 08:55', checkedAt: '2026-12-21 10:00',
+        jeonHistory: '승가대학원 석사과정', practiceHistory: '위빠사나 및 조사선 병행', reason: '초기불교와 조사선을 함께 공부할 기회라 참여하고 싶습니다.', question: '일자별 강좌 시간표를 알 수 있을까요?', extra: { q1: '숙식 신청' } },
+      { no: 4, dharmaName: '혜광', birthYear: 66, ordYear: 40, temple: '정수사', depositDate: '2026-12-21', depositor: '혜광(정수사)', status: '납부', createdAt: '2026-12-21 13:22', checkedAt: '2026-12-21 14:05',
+        jeonHistory: '율원·강원 졸업, 정수사 주지', practiceHistory: '염불과 간화선 수행', reason: '대중 일정을 비우고 오랜만에 강좌를 듣기 위해 신청합니다.', question: '', extra: { q1: '숙식 신청' } },
+      { no: 5, dharmaName: '자비', birthYear: 55, ordYear: 30, temple: '보리사', depositDate: '2026-12-22', depositor: '자비', status: '납부', createdAt: '2026-12-22 09:30', checkedAt: '2026-12-22 10:20',
+        jeonHistory: '강원 졸업', practiceHistory: '선원 안거 10회', reason: '견심과 견성, 유식·중관 강의가 기대되어 신청합니다.', question: '현장 등록도 가능한가요?', extra: { q1: '숙식 신청' } },
+      { no: 6, dharmaName: '일화', birthYear: 44, ordYear: 18, temple: '청련사', depositDate: '2026-12-22', depositor: '일화', status: '미확인', createdAt: '2026-12-22 16:05', checkedAt: '',
+        jeonHistory: '은사 스님 은사로 득도, 포교 활동', practiceHistory: '염불 수행 5년', reason: '포교 현장에서 신도들에게 조사선을 쉽게 전하고 싶습니다.', question: '', extra: { q1: '숙식 신청' } },
       { no: 7, dharmaName: '향적', birthYear: 71, ordYear: 45, temple: '연화사', depositDate: '2026-12-23', depositor: '향적', status: '미납', createdAt: '2026-12-23 09:15', checkedAt: '',
-        jeonHistory: '강원·율원 졸업', practiceHistory: '정진 수행', reason: '화두란 무엇인가, 돈수와 점수의 강의를 꼭 듣고 싶습니다.', question: '저녁 일정은 몇 시에 마칩니다까?', extra: { q1: '당일 통학', q2: '' } },
+        jeonHistory: '강원·율원 졸업', practiceHistory: '정진 수행', reason: '화두란 무엇인가, 돈수와 점수의 강의를 꼭 듣고 싶습니다.', question: '저녁 일정은 몇 시에 마칩니다까?', extra: { q1: '당일 통학' } },
       { no: 8, dharmaName: '무애', birthYear: 52, ordYear: 25, temple: '묘덕사', depositDate: '2026-12-19', depositor: '무애', status: '취소요청', createdAt: '2026-12-19 11:00', checkedAt: '2026-12-19 12:10',
-        jeonHistory: '강원 졸업', practiceHistory: '선원 정진', reason: '초기불교에서 조사선까지의 흐름을 배우고 싶습니다.', question: '', extra: { q1: '숙식 신청', q2: '' } },
+        jeonHistory: '강원 졸업', practiceHistory: '선원 정진', reason: '초기불교에서 조사선까지의 흐름을 배우고 싶습니다.', question: '', extra: { q1: '숙식 신청' } },
       { no: 9, dharmaName: '연화', birthYear: 60, ordYear: 33, temple: '정수사', depositDate: '2026-12-18', depositor: '연화', status: '환불완료', createdAt: '2026-12-18 09:40', checkedAt: '2026-12-18 10:30',
-        jeonHistory: '강원 졸업', practiceHistory: '간화선 수행', reason: '조사선 강좌에 관심이 있어 신청했습니다.', question: '', extra: { q1: '숙식 신청', q2: '' } }
+        jeonHistory: '강원 졸업', practiceHistory: '간화선 수행', reason: '조사선 강좌에 관심이 있어 신청했습니다.', question: '', extra: { q1: '숙식 신청' } }
     ];
 
     var applications = specs.map(function (sp) {
@@ -156,14 +155,14 @@
         waitNo: DEMO_EDU_ID.toUpperCase() + '-W01', eduId: DEMO_EDU_ID, eduTitle: DEMO_TITLE,
         phone: '010-0000-0010', dharmaName: '성도', birthYear: 48, ordYear: 20, temple: '보리사',
         jeonHistory: '강원 졸업, 선원 정진', practiceHistory: '간화선 5년', reason: '정원이 차면 자리가 날 때 꼭 참석하고 싶습니다.', question: '',
-        extra: { q1: '숙식 신청', q2: '' }, status: '대기', cancelToken: 'seedtokW01x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
+        extra: { q1: '숙식 신청' }, status: '대기', cancelToken: 'seedtokW01x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
         createdAt: '2026-12-23 15:10', updatedAt: '2026-12-23 15:10'
       },
       {
         waitNo: DEMO_EDU_ID.toUpperCase() + '-W02', eduId: DEMO_EDU_ID, eduTitle: DEMO_TITLE,
         phone: '010-0000-0011', dharmaName: '진여', birthYear: 57, ordYear: 31, temple: '청련사',
         jeonHistory: '강원 졸업', practiceHistory: '염불·간화선 병행', reason: '조사선 강좌 소식을 늦게 들어 대기 신청합니다.', question: '대기 순번이 되면 문자로 알려 주시나요?',
-        extra: { q1: '추후 확인', q2: '' }, status: '대기', cancelToken: 'seedtokW02x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
+        extra: { q1: '숙식 신청' }, status: '대기', cancelToken: 'seedtokW02x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
         createdAt: '2026-12-24 09:05', updatedAt: '2026-12-24 09:05'
       }
     ];
@@ -171,13 +170,13 @@
     var cancels = [
       {
         cancelNo: DEMO_EDU_ID.toUpperCase() + '-C001', appNo: DEMO_EDU_ID.toUpperCase() + '-008', eduId: DEMO_EDU_ID, eduTitle: DEMO_TITLE,
-        dharmaName: '무애', phone: '010-0000-0008', depositDate: '2026-12-19', depositor: '무애', prevStatus: '납부확인',
+        dharmaName: '무애', phone: '010-0000-0008', depositDate: '2026-12-19', depositor: '무애', prevStatus: '납부',
         reason: '선원 일정이 겹쳐 참석이 어렵습니다.', refundBank: '국민은행', refundAccount: '000-00-000000', refundHolder: '무애',
         status: '환불대기', requestedAt: '2026-12-23 10:48', refundedAt: '', refundedBy: ''
       },
       {
         cancelNo: DEMO_EDU_ID.toUpperCase() + '-C002', appNo: DEMO_EDU_ID.toUpperCase() + '-009', eduId: DEMO_EDU_ID, eduTitle: DEMO_TITLE,
-        dharmaName: '연화', phone: '010-0000-0009', depositDate: '2026-12-18', depositor: '연화', prevStatus: '납부확인',
+        dharmaName: '연화', phone: '010-0000-0009', depositDate: '2026-12-18', depositor: '연화', prevStatus: '납부',
         reason: '사정이 생겨 부득이 취소합니다.', refundBank: '신한은행', refundAccount: '000-000-000000', refundHolder: '연화',
         status: '환불완료', requestedAt: '2026-12-21 11:05', refundedAt: '2026-12-21 14:20', refundedBy: '관리자'
       }
@@ -277,7 +276,7 @@
   }
   function confirmedCount(db, eduId) {
     var n = 0;
-    db.applications.forEach(function (a) { if (a.eduId === eduId && (a.status === '미납' || a.status === '납부확인')) n += 1; });
+    db.applications.forEach(function (a) { if (a.eduId === eduId && (a.status === '미확인' || a.status === '납부' || a.status === '미납' || a.status === '납부확인')) n += 1; });
     return n;
   }
   function eventWithCounts(db, edu) {
@@ -405,7 +404,7 @@
     var ordYear = parseInt(oyRaw, 10);
     if (ordYear < 0 || ordYear > 120) fail('법납은 0에서 120 사이의 숫자로 입력해 주세요.', 'VALID');
     var temple = cleanStr(p.temple, 60);
-    if (!temple) fail('재적사찰을 입력해 주세요.', 'VALID');
+    if (!temple) fail('소속을 입력해 주세요.', 'VALID');
     var jeonHistory = cleanStr(p.jeonHistory, 1000);
     var practiceHistory = cleanStr(p.practiceHistory, 1000);
     var reason = cleanStr(p.reason, 2000);
@@ -543,11 +542,11 @@
           dharmaName: who.dharmaName, birthYear: who.birthYear, ordYear: who.ordYear, temple: who.temple,
           jeonHistory: who.jeonHistory, practiceHistory: who.practiceHistory, reason: who.reason, question: who.question,
           extra: extra, depositDate: dep.depositDate, depositor: dep.depositor, fee: Number(edu.fee) || 0,
-          status: '미납', cancelToken: token, memo: '', createdAt: now, updatedAt: now,
+          status: '미확인', cancelToken: token, memo: '', createdAt: now, updatedAt: now,
           checkedBy: '', checkedAt: '', cancelledAt: '', refundedAt: ''
         };
         db.applications.push(app);
-        result = { mode: 'application', appNo: appNo, cancelToken: token, eduId: edu.id, eduTitle: edu.title, dharmaName: who.dharmaName, fee: app.fee, depositDate: dep.depositDate, depositor: dep.depositor, status: '미납', createdAt: now };
+        result = { mode: 'application', appNo: appNo, cancelToken: token, eduId: edu.id, eduTitle: edu.title, dharmaName: who.dharmaName, fee: app.fee, depositDate: dep.depositDate, depositor: dep.depositor, status: '미확인', createdAt: now };
       }
       if (idemKey) db.idem[idemKey] = { at: Date.now(), result: clone(result) };
       return result;
@@ -600,7 +599,7 @@
       var existing = db.cancels.filter(function (c) { return c.eduId === app.eduId && c.appNo === app.appNo; })[0] || null;
       if (app.status === '환불완료') fail('이미 환불이 완료된 신청입니다.', 'VALID');
       if (app.status === '취소요청' && existing) return { application: stripApp(app), cancel: clone(existing), already: true };
-      if (app.status !== '미납' && app.status !== '납부확인') fail('취소할 수 없는 상태입니다.', 'VALID');
+      if (app.status !== '미확인' && app.status !== '납부' && app.status !== '미납' && app.status !== '납부확인') fail('취소할 수 없는 상태입니다.', 'VALID');
 
       var now = nowStamp();
       var prev = app.status;
@@ -696,10 +695,16 @@
       var acc = authorize(db, p.token);
       var app = findApp(db, p.eduId, p.appNo);
       if (!app) fail('신청 내역을 찾을 수 없습니다.', 'NOT_FOUND');
-      if (app.status !== '미납' && app.status !== '납부확인') fail('취소·환불된 신청은 입금 상태를 바꿀 수 없습니다.', 'VALID');
+      if (app.status !== '미확인' && app.status !== '납부' && app.status !== '미납' && app.status !== '납부확인') fail('취소·환불된 신청은 입금 상태를 바꿀 수 없습니다.', 'VALID');
+      var st = p && p.status ? String(p.status) : '';
+      if (st === '납부확인') st = '납부';
+      if (st !== '미확인' && st !== '납부' && st !== '미납') {
+        if (p && p.paid !== undefined) st = (p.paid === true || String(p.paid) === 'true') ? '납부' : '미확인';
+        else fail('입금 상태를 골라 주세요.', 'VALID');
+      }
       var now = nowStamp();
-      app.status = p.paid ? '납부확인' : '미납';
-      if (p.paid) { app.checkedBy = acc.name; app.checkedAt = now; } else { app.checkedBy = ''; app.checkedAt = ''; }
+      app.status = st;
+      if (st === '납부') { app.checkedBy = acc.name; app.checkedAt = now; } else { app.checkedBy = ''; app.checkedAt = ''; }
       app.updatedAt = now;
       return { application: stripApp(app) };
     },
@@ -762,7 +767,7 @@
         dharmaName: w.dharmaName, birthYear: w.birthYear, ordYear: w.ordYear, temple: w.temple,
         jeonHistory: w.jeonHistory, practiceHistory: w.practiceHistory, reason: w.reason, question: w.question,
         extra: clone(w.extra || {}), depositDate: '', depositor: '', fee: Number(edu.fee) || 0,
-        status: '미납', cancelToken: w.cancelToken, memo: '대기자 승격 (' + w.waitNo + ')',
+        status: '미확인', cancelToken: w.cancelToken, memo: '대기자 승격 (' + w.waitNo + ')',
         createdAt: now, updatedAt: now, checkedBy: '', checkedAt: '', cancelledAt: '', refundedAt: ''
       };
       db.applications.push(app);

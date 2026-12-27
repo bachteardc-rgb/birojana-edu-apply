@@ -8,19 +8,30 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="common.css?v=20261227b">
+<link rel="stylesheet" href="common.css?v=20261227d">
 </head>
 <body>
 
-<header class="topbar">
-  <div class="wrap wrap--narrow topbar__inner">
-    <a class="brand" href="/" id="brandLink">
-      <span class="brand__mark" id="brandName">비로자나 교육신청앱</span>
-      <span class="brand__sub" id="brandSub">비로자나국제선원</span>
-    </a>
-    <div class="topbar__right">
-      <button type="button" class="navbtn js-font-toggle" aria-pressed="false">글자 크게</button>
+<header class="site-head" id="siteHead">
+  <div class="topbar">
+    <div class="wrap wrap--narrow topbar__inner">
+      <a class="brand" href="/" id="brandLink">
+        <span class="brand__mark" id="brandName">비로자나 교육신청앱</span>
+        <span class="brand__sub" id="brandSub">비로자나국제선원</span>
+      </a>
+    </div>
+  </div>
+  <!-- 편의 지원 바: 글자 크기 3단계 + 선명한 색 -->
+  <div class="comfort" id="comfortBar" role="region" aria-label="보기 편하게">
+    <div class="wrap wrap--narrow comfort__inner">
+      <div class="seg" role="group" aria-label="글자 크기">
+        <button type="button" class="seg__btn js-font-size" data-size="100" aria-pressed="true">보통 글씨</button>
+        <button type="button" class="seg__btn js-font-size" data-size="125" aria-pressed="false">큰 글씨</button>
+        <button type="button" class="seg__btn js-font-size" data-size="150" aria-pressed="false">아주 큰 글씨</button>
+      </div>
+      <button type="button" class="comfort__contrast js-contrast" aria-pressed="false">선명한 색</button>
     </div>
   </div>
 </header>
@@ -71,15 +82,15 @@
   <div class="modal" id="modalBox">
     <h2 class="modal__title" id="modalTitle"></h2>
     <div class="modal__body" id="modalBody"></div>
-    <div class="modal__actions" id="modalActions"></div>
+    <div class="modal__actions modal__foot" id="modalActions"></div>
   </div>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="config.js?v=20261227b"></script>
-<script src="common.js?v=20261227b"></script>
-<script src="demo-store.js?v=20261227b"></script>
-<script src="apply.js?v=20261227b"></script>
+<script src="config.js?v=20261227d"></script>
+<script src="common.js?v=20261227d"></script>
+<script src="demo-store.js?v=20261227d"></script>
+<script src="apply.js?v=20261227d"></script>
 </body>
 </html>

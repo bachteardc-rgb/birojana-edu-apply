@@ -87,7 +87,7 @@ create table if not exists public.bea_applications (
   deposit_date      text not null default '',
   depositor         text not null default '',
   fee               integer not null default 0,
-  status            text not null default '미납',       -- 미납 / 납부확인 / 취소요청 / 환불완료
+  status            text not null default '미확인',     -- 미확인(신규 기본) / 납부(입금확인) / 미납(실제 미입금) / 취소요청 / 환불완료
   cancel_token      text not null default '',
   memo              text not null default '',
   idempotency_key   text unique,                       -- 같은 버튼 연타 방지 (NULL 허용)
@@ -139,7 +139,7 @@ create table if not exists public.bea_cancels (
   phone           text not null default '',
   deposit_date    text not null default '',
   depositor       text not null default '',
-  prev_status     text not null default '',             -- 원래 입금상태 (미납 / 납부확인)
+  prev_status     text not null default '',             -- 원래 입금상태 (미확인 / 납부 / 미납)
   reason          text not null default '',
   refund_bank     text not null default '',
   refund_account  text not null default '',
@@ -311,7 +311,7 @@ $$;
 create or replace function public.bea_edu_with_counts(e public.bea_educations) returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare v_conf integer := 0; v_wait integer := 0;
 begin
-  select count(*) into v_conf from public.bea_applications a where a.edu_id = e.id and a.status in ('미납', '납부확인');
+  select count(*) into v_conf from public.bea_applications a where a.edu_id = e.id and a.status in ('미확인', '납부', '미납', '납부확인');
   select count(*) into v_wait from public.bea_waitlist w where w.edu_id = e.id and w.status in ('대기', '연락완료');
   return public.bea_edu_json(e) || jsonb_build_object(
     'confirmedCount', coalesce(v_conf, 0),
@@ -418,6 +418,9 @@ begin
     where s.token = v_tok and s.expires_at > now();
   if not found then perform public.bea_fail('로그인이 만료되었습니다. 다시 로그인해 주세요.', 'AUTH'); end if;
   if not v_acc.active then perform public.bea_fail('사용할 수 없는 계정입니다. 다시 로그인해 주세요.', 'AUTH'); end if;
+  -- 자동 로그인 유지: 만료가 300일 아래로 남았으면 365일로 다시 늘린다
+  update public.bea_sessions s set expires_at = now() + interval '365 days'
+    where s.token = v_tok and s.expires_at < now() + interval '300 days';
   return v_acc;
 end $$;
 
@@ -530,7 +533,7 @@ begin
   v_ord := v_ord_raw::integer;
   if v_ord > 120 then perform public.bea_fail('법납은 0~120 사이의 숫자로 입력해 주세요.', 'VALID'); end if;
   v_temple := public.bea_clean(p->>'temple', 60);
-  if v_temple = '' then perform public.bea_fail('재적사찰을 입력해 주세요.', 'VALID'); end if;
+  if v_temple = '' then perform public.bea_fail('소속을 입력해 주세요.', 'VALID'); end if;
   v_jeon := public.bea_clean(p->>'jeonHistory', 1000);
   v_practice := public.bea_clean(p->>'practiceHistory', 1000);
   v_reason := public.bea_clean(p->>'reason', 2000);
@@ -538,7 +541,7 @@ begin
   v_question := public.bea_clean(p->>'question', 2000);
   v_extra := public.bea_clean_extra(ev.id, p->'extra');
 
-  select count(*) into v_confirmed from public.bea_applications a where a.edu_id = ev.id and a.status in ('미납', '납부확인');
+  select count(*) into v_confirmed from public.bea_applications a where a.edu_id = ev.id and a.status in ('미확인', '납부', '미납', '납부확인');
   select count(*) into v_wait_count from public.bea_waitlist w where w.edu_id = ev.id and w.status in ('대기', '연락완료');
   v_stamp := public.bea_now();
   v_token := public.bea_new_token();
@@ -566,12 +569,12 @@ begin
       jeon_history, practice_history, reason, question, extra, deposit_date, depositor, fee, status, cancel_token, memo,
       idempotency_key, created_at, updated_at, checked_by, checked_at, cancelled_at, refunded_at)
   values (v_app_no, ev.id, ev.title, v_phone, v_dharma, v_birth, v_ord, v_temple,
-      v_jeon, v_practice, v_reason, v_question, v_extra, v_deposit_date, v_depositor, coalesce(ev.fee, 0), '미납', v_token, '',
+      v_jeon, v_practice, v_reason, v_question, v_extra, v_deposit_date, v_depositor, coalesce(ev.fee, 0), '미확인', v_token, '',
       nullif(v_key, ''), v_stamp, v_stamp, '', '', '', '');
 
   return jsonb_build_object('mode', 'application', 'appNo', v_app_no, 'cancelToken', v_token, 'eduId', ev.id, 'eduTitle', ev.title,
     'dharmaName', v_dharma, 'fee', coalesce(ev.fee, 0), 'depositDate', v_deposit_date, 'depositor', v_depositor,
-    'status', '미납', 'createdAt', v_stamp);
+    'status', '미확인', 'createdAt', v_stamp);
 end $$;
 
 create or replace function public.bea_lookup_application(p jsonb) returns jsonb
@@ -652,7 +655,7 @@ begin
     if found then return jsonb_build_object('application', public.bea_app_json(v_a), 'cancel', public.bea_cancel_json(v_c), 'already', true); end if;
     perform public.bea_fail('이미 취소 요청된 신청입니다.', 'VALID');
   end if;
-  if v_a.status not in ('미납', '납부확인') then perform public.bea_fail('취소할 수 없는 상태입니다.', 'VALID'); end if;
+  if v_a.status not in ('미확인', '납부', '미납', '납부확인') then perform public.bea_fail('취소할 수 없는 상태입니다.', 'VALID'); end if;
 
   v_stamp := public.bea_now();
   insert into public.bea_cancels (cancel_no, edu_id, app_no, edu_title, dharma_name, phone, deposit_date, depositor,
@@ -699,7 +702,7 @@ begin
   end if;
   delete from public.bea_sessions s where s.expires_at <= now();
   v_tok := public.bea_new_token();
-  insert into public.bea_sessions (token, account_id, expires_at) values (v_tok, v_acc.id, now() + interval '6 hours');
+  insert into public.bea_sessions (token, account_id, expires_at) values (v_tok, v_acc.id, now() + interval '365 days');
   update public.bea_accounts a set last_login = public.bea_now() where a.id = v_acc.id;
   return jsonb_build_object('token', v_tok, 'user', jsonb_build_object('id', v_acc.id, 'name', v_acc.name, 'role', v_acc.role));
 end $$;
@@ -759,19 +762,28 @@ end $$;
 
 create or replace function public.bea_toggle_payment(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_acc public.bea_accounts; v_paid boolean; v_a public.bea_applications; v_stamp text;
+declare v_acc public.bea_accounts; v_a public.bea_applications; v_status text; v_stamp text;
 begin
   v_acc := public.bea_authorize(p->>'token');
-  v_paid := coalesce(p->>'paid', 'false') in ('true', 't', '1', 'yes');
   select * into v_a from public.bea_applications a
     where a.edu_id = coalesce(p->>'eduId', '') and a.app_no = coalesce(p->>'appNo', '') for update;
   if not found then perform public.bea_fail('신청 내역을 찾을 수 없습니다.', 'NOT_FOUND'); end if;
-  if v_a.status not in ('미납', '납부확인') then perform public.bea_fail('취소·환불된 신청은 입금 상태를 바꿀 수 없습니다.', 'VALID'); end if;
+  if v_a.status not in ('미확인', '납부', '미납', '납부확인') then perform public.bea_fail('취소·환불된 신청은 입금 상태를 바꿀 수 없습니다.', 'VALID'); end if;
+  -- 상태 3단계: 미확인 / 납부 / 미납  (예전 paid 불리언도 호환: true→납부, false→미확인)
+  v_status := coalesce(p->>'status', '');
+  if v_status = '납부확인' then v_status := '납부'; end if;
+  if v_status not in ('미확인', '납부', '미납') then
+    if p ? 'paid' then
+      v_status := case when coalesce(p->>'paid', 'false') in ('true', 't', '1', 'yes') then '납부' else '미확인' end;
+    else
+      perform public.bea_fail('입금 상태를 골라 주세요.', 'VALID');
+    end if;
+  end if;
   v_stamp := public.bea_now();
   update public.bea_applications a set
-    status = case when v_paid then '납부확인' else '미납' end,
-    checked_by = case when v_paid then v_acc.name else '' end,
-    checked_at = case when v_paid then v_stamp else '' end,
+    status = v_status,
+    checked_by = case when v_status = '납부' then v_acc.name else '' end,
+    checked_at = case when v_status = '납부' then v_stamp else '' end,
     updated_at = v_stamp
     where a.edu_id = v_a.edu_id and a.app_no = v_a.app_no returning * into v_a;
   return jsonb_build_object('application', public.bea_app_json(v_a));
@@ -802,7 +814,7 @@ begin
     if found then return jsonb_build_object('application', public.bea_app_json(v_a), 'cancel', public.bea_cancel_json(v_c), 'already', true); end if;
     perform public.bea_fail('이미 취소 요청된 신청입니다.', 'VALID');
   end if;
-  if v_a.status not in ('미납', '납부확인') then perform public.bea_fail('취소할 수 없는 상태입니다.', 'VALID'); end if;
+  if v_a.status not in ('미확인', '납부', '미납', '납부확인') then perform public.bea_fail('취소할 수 없는 상태입니다.', 'VALID'); end if;
 
   v_stamp := public.bea_now();
   insert into public.bea_cancels (cancel_no, edu_id, app_no, edu_title, dharma_name, phone, deposit_date, depositor,
@@ -850,7 +862,7 @@ begin
   -- 정원 검사 잠금 (동시 승격·동시 신청으로 정원을 넘지 않게)
   select * into v_ev from public.bea_educations e where e.id = v_w.edu_id for update;
   if not found then perform public.bea_fail('교육을 찾을 수 없습니다.', 'NOT_FOUND'); end if;
-  select count(*) into v_confirmed from public.bea_applications a where a.edu_id = v_ev.id and a.status in ('미납', '납부확인');
+  select count(*) into v_confirmed from public.bea_applications a where a.edu_id = v_ev.id and a.status in ('미확인', '납부', '미납', '납부확인');
   if v_confirmed >= coalesce(v_ev.capacity, 0) then
     perform public.bea_fail('정원이 가득 차 있어 참가자로 올릴 수 없습니다. 기존 신청을 취소 처리하거나 정원을 늘린 뒤 다시 시도해 주세요.', 'FULL');
   end if;
@@ -862,7 +874,7 @@ begin
       idempotency_key, created_at, updated_at, checked_by, checked_at, cancelled_at, refunded_at)
   values (v_app_no, v_ev.id, v_ev.title, v_w.phone, v_w.dharma_name, v_w.birth_year, v_w.ord_year, v_w.temple,
       v_w.jeon_history, v_w.practice_history, v_w.reason, v_w.question, coalesce(v_w.extra, '{}'::jsonb), '', '',
-      coalesce(v_ev.fee, 0), '미납', v_w.cancel_token, '대기자 승격 (' || v_w.wait_no || ')',
+      coalesce(v_ev.fee, 0), '미확인', v_w.cancel_token, '대기자 승격 (' || v_w.wait_no || ')',
       null, v_stamp, v_stamp, '', '', '', '')
   returning * into v_a;
   update public.bea_waitlist w set status = '승격', promoted_app_no = v_app_no, updated_at = v_stamp
@@ -1311,44 +1323,43 @@ insert into public.bea_educations (id, series, title, hanja, start_date, start_t
    '2026-12-20 09:00', '2026-12-20 09:00')
 on conflict (id) do nothing;
 
--- 시드: 추가 문항 2개 (숙식 여부 · 사전 안내 사항)
+-- 시드: 추가 문항 1개 (숙식 여부 — 선택형 버튼 2개)
 insert into public.bea_questions (id, edu_id, label, type, options, required, sort_order, created_at) values
-  ('q1', 'josaseon2027', '숙식 여부', 'select', '["숙식 신청", "당일 통학", "추후 확인"]'::jsonb, true, 1, '2026-12-20 09:00'),
-  ('q2', 'josaseon2027', '사전 안내 사항(식이 제한 등)', 'text', '[]'::jsonb, false, 2, '2026-12-20 09:00')
+  ('q1', 'josaseon2027', '숙식 여부', 'select', '["숙식 신청", "당일 통학"]'::jsonb, true, 1, '2026-12-20 09:00')
 on conflict (id) do nothing;
 
 -- 시드: 예시 신청 9건 (가상 스님 법명 + 010-0000-XXXX 더미 번호)
---   납부확인 5건 · 미납 2건 · 취소요청(환불대기) 1건 · 환불완료 1건
+--   납부 5건 · 미확인 1건 · 미납 1건 · 취소요청(환불대기) 1건 · 환불완료 1건
 insert into public.bea_applications (app_no, edu_id, edu_title, phone, dharma_name, birth_year, ord_year, temple,
     jeon_history, practice_history, reason, question, extra, deposit_date, depositor, fee, status, cancel_token, memo,
     created_at, updated_at, checked_by, checked_at, cancelled_at, refunded_at) values
   ('JOSASEON2027-001', 'josaseon2027', '조사선과 마음수행', '010-0000-0001', '묘안', 62, 35, '청련사',
    '은사 스님 은사로 득도, 청련사 선원 2안거', '하안거·동안거 6회, 화두 참선', '조사선의 흐름을 차분히 정리하고 싶어 신청했습니다.', '아비담마 강의는 교재가 따로 있습니까?',
-   '{"q1": "숙식 신청", "q2": ""}'::jsonb, '2026-12-20', '묘안', 200000, '납부확인', 'seedtok001x7f2', '', '2026-12-20 10:12', '2026-12-20 10:12', '관리자', '2026-12-20 11:30', '', ''),
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-20', '묘안', 200000, '납부', 'seedtok001x7f2', '', '2026-12-20 10:12', '2026-12-20 10:12', '관리자', '2026-12-20 11:30', '', ''),
   ('JOSASEON2027-002', 'josaseon2027', '조사선과 마음수행', '010-0000-0002', '정혜', 58, 28, '연화사',
    '강원 졸업 후 선원 정진', '간화선 수행 8년', '수행 중 마음의 정의가 늘 궁금해서 등현스님 강좌를 기다렸습니다.', '',
-   '{"q1": "숙식 신청", "q2": "견과류 알레르기가 있습니다."}'::jsonb, '2026-12-20', '정혜', 200000, '납부확인', 'seedtok002x7f2', '', '2026-12-20 14:40', '2026-12-20 14:40', '관리자', '2026-12-21 09:10', '', ''),
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-20', '정혜', 200000, '납부', 'seedtok002x7f2', '', '2026-12-20 14:40', '2026-12-20 14:40', '관리자', '2026-12-21 09:10', '', ''),
   ('JOSASEON2027-003', 'josaseon2027', '조사선과 마음수행', '010-0000-0003', '보현', 49, 21, '묘덕사',
    '승가대학원 석사과정', '위빠사나 및 조사선 병행', '초기불교와 조사선을 함께 공부할 기회라 참여하고 싶습니다.', '일자별 강좌 시간표를 알 수 있을까요?',
-   '{"q1": "숙식 신청", "q2": ""}'::jsonb, '2026-12-21', '보현', 200000, '납부확인', 'seedtok003x7f2', '', '2026-12-21 08:55', '2026-12-21 08:55', '관리자', '2026-12-21 10:00', '', ''),
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-21', '보현', 200000, '납부', 'seedtok003x7f2', '', '2026-12-21 08:55', '2026-12-21 08:55', '관리자', '2026-12-21 10:00', '', ''),
   ('JOSASEON2027-004', 'josaseon2027', '조사선과 마음수행', '010-0000-0004', '혜광', 66, 40, '정수사',
    '율원·강원 졸업, 정수사 주지', '염불과 간화선 수행', '대중 일정을 비우고 오랜만에 강좌를 듣기 위해 신청합니다.', '',
-   '{"q1": "숙식 신청", "q2": ""}'::jsonb, '2026-12-21', '혜광(정수사)', 200000, '납부확인', 'seedtok004x7f2', '', '2026-12-21 13:22', '2026-12-21 13:22', '관리자', '2026-12-21 14:05', '', ''),
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-21', '혜광(정수사)', 200000, '납부', 'seedtok004x7f2', '', '2026-12-21 13:22', '2026-12-21 13:22', '관리자', '2026-12-21 14:05', '', ''),
   ('JOSASEON2027-005', 'josaseon2027', '조사선과 마음수행', '010-0000-0005', '자비', 55, 30, '보리사',
    '강원 졸업', '선원 안거 10회', '견심과 견성, 유식·중관 강의가 기대되어 신청합니다.', '현장 등록도 가능한가요?',
-   '{"q1": "숙식 신청", "q2": "채식만 가능합니다."}'::jsonb, '2026-12-22', '자비', 200000, '납부확인', 'seedtok005x7f2', '', '2026-12-22 09:30', '2026-12-22 09:30', '관리자', '2026-12-22 10:20', '', ''),
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-22', '자비', 200000, '납부', 'seedtok005x7f2', '', '2026-12-22 09:30', '2026-12-22 09:30', '관리자', '2026-12-22 10:20', '', ''),
   ('JOSASEON2027-006', 'josaseon2027', '조사선과 마음수행', '010-0000-0006', '일화', 44, 18, '청련사',
    '은사 스님 은사로 득도, 포교 활동', '염불 수행 5년', '포교 현장에서 신도들에게 조사선을 쉽게 전하고 싶습니다.', '',
-   '{"q1": "숙식 신청", "q2": ""}'::jsonb, '2026-12-22', '일화', 200000, '미납', 'seedtok006x7f2', '', '2026-12-22 16:05', '2026-12-22 16:05', '', '', '', ''),
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-22', '일화', 200000, '미확인', 'seedtok006x7f2', '', '2026-12-22 16:05', '2026-12-22 16:05', '', '', '', ''),
   ('JOSASEON2027-007', 'josaseon2027', '조사선과 마음수행', '010-0000-0007', '향적', 71, 45, '연화사',
    '강원·율원 졸업', '정진 수행', '화두란 무엇인가, 돈수와 점수의 강의를 꼭 듣고 싶습니다.', '저녁 일정은 몇 시에 마칩니다까?',
-   '{"q1": "당일 통학", "q2": ""}'::jsonb, '2026-12-23', '향적', 200000, '미납', 'seedtok007x7f2', '', '2026-12-23 09:15', '2026-12-23 09:15', '', '', '', ''),
+   '{"q1": "당일 통학"}'::jsonb, '2026-12-23', '향적', 200000, '미납', 'seedtok007x7f2', '', '2026-12-23 09:15', '2026-12-23 09:15', '', '', '', ''),
   ('JOSASEON2027-008', 'josaseon2027', '조사선과 마음수행', '010-0000-0008', '무애', 52, 25, '묘덕사',
    '강원 졸업', '선원 정진', '초기불교에서 조사선까지의 흐름을 배우고 싶습니다.', '',
-   '{"q1": "숙식 신청", "q2": ""}'::jsonb, '2026-12-19', '무애', 200000, '취소요청', 'seedtok008x7f2', '', '2026-12-19 11:00', '2026-12-19 11:00', '관리자', '2026-12-19 12:10', '2026-12-23 10:48', ''),
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-19', '무애', 200000, '취소요청', 'seedtok008x7f2', '', '2026-12-19 11:00', '2026-12-19 11:00', '관리자', '2026-12-19 12:10', '2026-12-23 10:48', ''),
   ('JOSASEON2027-009', 'josaseon2027', '조사선과 마음수행', '010-0000-0009', '연화', 60, 33, '정수사',
    '강원 졸업', '간화선 수행', '조사선 강좌에 관심이 있어 신청했습니다.', '',
-   '{"q1": "숙식 신청", "q2": ""}'::jsonb, '2026-12-18', '연화', 200000, '환불완료', 'seedtok009x7f2', '', '2026-12-18 09:40', '2026-12-18 09:40', '관리자', '2026-12-18 10:30', '2026-12-21 11:05', '2026-12-21 14:20')
+   '{"q1": "숙식 신청"}'::jsonb, '2026-12-18', '연화', 200000, '환불완료', 'seedtok009x7f2', '', '2026-12-18 09:40', '2026-12-18 09:40', '관리자', '2026-12-18 10:30', '2026-12-21 11:05', '2026-12-21 14:20')
 on conflict (edu_id, app_no) do nothing;
 
 -- 시드: 대기자 2건
@@ -1357,18 +1368,18 @@ insert into public.bea_waitlist (wait_no, edu_id, edu_title, phone, dharma_name,
     cancel_reason, created_at, updated_at) values
   ('JOSASEON2027-W01', 'josaseon2027', '조사선과 마음수행', '010-0000-0010', '성도', 48, 20, '보리사',
    '강원 졸업, 선원 정진', '간화선 5년', '정원이 차면 자리가 날 때 꼭 참석하고 싶습니다.', '',
-   '{"q1": "숙식 신청", "q2": ""}'::jsonb, '대기', 'seedtokW01x7f2', '', '', '', '', '2026-12-23 15:10', '2026-12-23 15:10'),
+   '{"q1": "숙식 신청"}'::jsonb, '대기', 'seedtokW01x7f2', '', '', '', '', '2026-12-23 15:10', '2026-12-23 15:10'),
   ('JOSASEON2027-W02', 'josaseon2027', '조사선과 마음수행', '010-0000-0011', '진여', 57, 31, '청련사',
    '강원 졸업', '염불·간화선 병행', '조사선 강좌 소식을 늦게 들어 대기 신청합니다.', '대기 순번이 되면 문자로 알려 주시나요?',
-   '{"q1": "추후 확인", "q2": ""}'::jsonb, '대기', 'seedtokW02x7f2', '', '', '', '', '2026-12-24 09:05', '2026-12-24 09:05')
+   '{"q1": "숙식 신청"}'::jsonb, '대기', 'seedtokW02x7f2', '', '', '', '', '2026-12-24 09:05', '2026-12-24 09:05')
 on conflict (edu_id, wait_no) do nothing;
 
 -- 시드: 취소·환불 2건 (환불대기 1건 · 환불완료 1건)
 insert into public.bea_cancels (cancel_no, edu_id, app_no, edu_title, dharma_name, phone, deposit_date, depositor,
     prev_status, reason, refund_bank, refund_account, refund_holder, status, requested_at, refunded_at, refunded_by) values
-  ('JOSASEON2027-C001', 'josaseon2027', 'JOSASEON2027-008', '조사선과 마음수행', '무애', '010-0000-0008', '2026-12-19', '무애', '납부확인',
+  ('JOSASEON2027-C001', 'josaseon2027', 'JOSASEON2027-008', '조사선과 마음수행', '무애', '010-0000-0008', '2026-12-19', '무애', '납부',
    '선원 일정이 겹쳐 참석이 어렵습니다.', '국민은행', '000-00-000000', '무애', '환불대기', '2026-12-23 10:48', '', ''),
-  ('JOSASEON2027-C002', 'josaseon2027', 'JOSASEON2027-009', '조사선과 마음수행', '연화', '010-0000-0009', '2026-12-18', '연화', '납부확인',
+  ('JOSASEON2027-C002', 'josaseon2027', 'JOSASEON2027-009', '조사선과 마음수행', '연화', '010-0000-0009', '2026-12-18', '연화', '납부',
    '사정이 생겨 부득이 취소합니다.', '신한은행', '000-000-000000', '연화', '환불완료', '2026-12-21 11:05', '2026-12-21 14:20', '관리자')
 on conflict (edu_id, cancel_no) do nothing;
 

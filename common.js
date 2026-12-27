@@ -79,23 +79,63 @@
     return (d.getMonth() + 1) + '월 ' + d.getDate() + '일(' + weekdayKo(d) + ')';
   }
 
-  /* 교육 일정 → 화면 표시용 문구 (요일·박수 자동 계산) */
+  /* 교육 일정 → 화면 표시용 문구 (요일·박수 자동 계산)
+     모바일에서 종료 시각만 둘째 줄로 떨어지지 않도록 '큰 대표 시작일 + 2행 일정표'로 나눠 쓴다. */
   function formatRange(edu) {
     edu = edu || {};
     var s = parseYmd(edu.startDate), e = parseYmd(edu.endDate) || s;
-    if (!s) return { line: '', full: '', nights: '' };
-    var nights = 0;
-    if (e) nights = Math.round((new Date(e.getFullYear(), e.getMonth(), e.getDate()) - new Date(s.getFullYear(), s.getMonth(), s.getDate())) / 86400000);
+    if (!s) return { ok: false, line: '', full: '', nights: '', nightText: '', big: '', endBig: '', yearText: '', startLine: '', endLine: '', sameYear: true, sameDay: true, compact: '' };
+    if (!e) e = s;
+    var nights = Math.round((new Date(e.getFullYear(), e.getMonth(), e.getDate()) - new Date(s.getFullYear(), s.getMonth(), s.getDate())) / 86400000);
     if (nights < 0) nights = 0;
     var nightText = nights === 0 ? '당일' : (nights + '박 ' + (nights + 1) + '일');
-    var s1 = s.getFullYear() + '. ' + pad2(s.getMonth() + 1) + '. ' + pad2(s.getDate()) + ' (' + weekdayKo(s) + ')';
-    var e1 = (e.getFullYear() === s.getFullYear())
-      ? pad2(e.getMonth() + 1) + '. ' + pad2(e.getDate()) + ' (' + weekdayKo(e) + ')'
-      : e.getFullYear() + '. ' + pad2(e.getMonth() + 1) + '. ' + pad2(e.getDate()) + ' (' + weekdayKo(e) + ')';
     var st = edu.startTime || '', et = edu.endTime || '';
-    var line = s1 + (st ? ' ' + st : '') + ' ~ ' + e1 + (et ? ' ' + et : '');
-    var full = dateKo(edu.startDate) + (st ? ' ' + st : '') + ' ~ ' + dateKo(edu.endDate) + (et ? ' ' + et : '') + ' (' + nightText + ')';
-    return { line: line, full: full, nights: nightText };
+    function md(d) { return pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()); }
+    function ymd(d) { return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()); }
+    var sameYear = s.getFullYear() === e.getFullYear();
+    var sameDay = sameYear && s.getMonth() === e.getMonth() && s.getDate() === e.getDate();
+    var yearText = sameYear
+      ? (s.getFullYear() + '년 ' + weekdayKo(s) + (sameDay ? '' : '–' + weekdayKo(e)))
+      : (s.getFullYear() + '년 ' + weekdayKo(s) + '–' + e.getFullYear() + '년 ' + weekdayKo(e));
+    var startLine = md(s) + ' (' + weekdayKo(s) + ')' + (st ? ' ' + st : '');
+    var endLine = (sameYear ? md(e) : ymd(e)) + ' (' + weekdayKo(e) + ')' + (et ? ' ' + et : '');
+    var nb = function (x) { return String(x).replace(/ /g, '\u00A0'); };
+    var compact = yearText + ' · ' + nb(startLine) + ' ~ ' + nb(endLine) + ' · ' + nightText;
+    var endDate = edu.endDate || edu.startDate;
+    var full = dateKo(edu.startDate) + (st ? ' ' + st : '') + ' ~ ' + dateKo(endDate) + (et ? ' ' + et : '') + ' (' + nightText + ')';
+    return {
+      ok: true, line: compact, full: full, nights: nightText, nightText: nightText,
+      big: md(s), endBig: md(e), yearText: yearText, startLine: startLine, endLine: endLine,
+      sameYear: sameYear, sameDay: sameDay, compact: compact
+    };
+  }
+
+  /* 일정 카드: 큰 대표 시작일 + 연도·요일 + 박수 배지 + 시작/마침 2행 */
+  function dateCardHtml(edu, opts) {
+    var r = formatRange(edu);
+    if (!r.ok) return '';
+    opts = opts || {};
+    var h = '<div class="date-card date-card--' + (opts.size || 'hero') + '">';
+    h += '<div class="date-card__top">' +
+      '<span class="date-card__big">' + esc(r.big) + '</span>' +
+      '<span class="date-card__year">' + esc(r.yearText) + '</span>' +
+      '<span class="date-card__nights">' + esc(r.nightText) + '</span>' +
+      '</div>';
+    h += '<dl class="date-card__rows">' +
+      '<div class="date-card__row"><dt>시작</dt><dd><span class="nowrap">' + esc(r.startLine) + '</span></dd></div>' +
+      '<div class="date-card__row"><dt>마침</dt><dd><span class="nowrap">' + esc(r.endLine) + '</span></dd></div>' +
+      '</dl>';
+    h += '</div>';
+    return h;
+  }
+
+  /* 내부 유니크 키(JOSASEON2027-001 / -W01 / -C001) → 화면 표시용 일련번호(1, 2, 3…) */
+  function serialText(no) {
+    var s = String(no === null || no === undefined ? '' : no);
+    var m = /(?:-|_)(?:W|C|w|c)?0*(\d+)$/.exec(s);
+    if (m) return m[1];
+    m = /0*(\d+)$/.exec(s);
+    return m ? m[1] : s;
   }
 
   // ---------------------------------------------------------------------------
@@ -150,6 +190,18 @@
     return m2 ? m2[0] : '';
   }
 
+  /* 계좌번호에서 은행명·예금주·하이픈·공백을 빼고 순수 숫자만 — 이체 붙여넣기용
+     '우리은행 1006-401-277347 비로자나국제선원' → '1006401277347' */
+  function extractAccountDigits(str) {
+    var s = String(str === null || str === undefined ? '' : str);
+    var m = s.match(/\d[\d-\s]*\d/);
+    if (m) {
+      var digits = m[0].replace(/\D/g, '');
+      if (digits) return digits;
+    }
+    return s.replace(/\D/g, '');
+  }
+
   function safeUrl(u) {
     var s = String(u || '').trim();
     if (/^https?:\/\//i.test(s)) return s;
@@ -163,53 +215,105 @@
 
   var EDU_STATUS_LABEL = { open: '접수중', upcoming: '예정', closed: '마감', ended: '종료' };
   var EDU_STATUS_CLASS = { open: 'badge--open', upcoming: 'badge--upcoming', closed: 'badge--gray', ended: 'badge--gray' };
-  var APP_STATUS = ['미납', '납부확인', '취소요청', '환불완료'];
-  var APP_STATUS_CLASS = { '미납': 'rose', '납부확인': 'green', '취소요청': 'rose', '환불완료': 'gray' };
-  var APP_STATUS_LONG = { '미납': '미납', '납부확인': '납부확인', '취소요청': '취소요청(환불대기)', '환불완료': '환불완료' };
+  /* 입금 상태 3단계: 미확인(신규 기본) → 납부(입금확인) / 미납(실제 미입금) + 취소·환불 */
+  var APP_STATUS = ['미확인', '납부', '미납', '취소요청', '환불완료'];
+  var APP_STATUS_CLASS = { '미확인': 'gray', '납부': 'green', '미납': 'rose', '취소요청': 'rose', '환불완료': 'gray' };
+  var APP_STATUS_LONG = { '미확인': '미확인 (입금 확인 전)', '납부': '납부', '미납': '미납', '취소요청': '취소요청(환불대기)', '환불완료': '환불완료' };
+  /* 예전 값 호환: '납부확인' → '납부' */
+  function normStatus(st) { return st === '납부확인' ? '납부' : st; }
   var QTYPE_LABEL = { text: '단답형', textarea: '장문형', select: '선택형', checkbox: '체크박스' };
 
   function eduStatusLabel(s) { return EDU_STATUS_LABEL[s] || s || ''; }
   function eduStatusBadge(s) { return '<span class="badge ' + (EDU_STATUS_CLASS[s] || 'badge--gray') + '">' + esc(eduStatusLabel(s)) + '</span>'; }
   function appBadge(st, longText) {
+    st = normStatus(st);
     var cls = APP_STATUS_CLASS[st] || 'gray';
     var label = longText ? (APP_STATUS_LONG[st] || st) : st;
     return '<span class="badge badge--' + cls + '">' + esc(label) + '</span>';
   }
 
   // ---------------------------------------------------------------------------
-  // 글자 크게 토글
+  // 편의 지원 — 글자 크기 3단계(100% · 125% · 150%) + 선명한 색(고대비)
   // ---------------------------------------------------------------------------
 
   var FONT_KEY = 'bea_font';
+  var CONTRAST_KEY = 'bea_contrast';
+  var FONT_LABEL = { '100': '보통 글씨', '125': '큰 글씨', '150': '아주 큰 글씨' };
 
+  function normalizeFont(v) {
+    v = String(v || '');
+    if (v === 'large' || v === '125') return '125';
+    if (v === 'xlarge' || v === '150') return '150';
+    return '100';
+  }
   function savedFont() {
-    try { return localStorage.getItem(FONT_KEY) === 'large' ? 'large' : 'normal'; } catch (e) { return 'normal'; }
+    try { return normalizeFont(localStorage.getItem(FONT_KEY)); } catch (e) { return '100'; }
+  }
+  /* 이전 이름(글자 크게 토글) 호환 */
+  function savedFontLegacy() {
+    var v = savedFont();
+    return v === '100' ? 'normal' : (v === '150' ? 'xlarge' : 'large');
   }
   function applyFont() {
     var v = savedFont();
-    if (v === 'large') document.documentElement.dataset.font = 'large';
-    else delete document.documentElement.dataset.font;
+    if (v === '100') delete document.documentElement.dataset.font;
+    else document.documentElement.dataset.font = v;
     return v;
   }
   function setFont(v) {
-    try { localStorage.setItem(FONT_KEY, v === 'large' ? 'large' : 'normal'); } catch (e) { /* 무시 */ }
+    v = normalizeFont(v);
+    try { localStorage.setItem(FONT_KEY, v); } catch (e) { /* 무시 */ }
     applyFont();
-    $$('.js-font-toggle').forEach(paintFontBtn);
+    $$('.js-font-size').forEach(paintFontBtn);
   }
   function paintFontBtn(btn) {
-    var large = savedFont() === 'large';
-    btn.setAttribute('aria-pressed', large ? 'true' : 'false');
-    btn.textContent = large ? '글자 보통' : '글자 크게';
+    var on = normalizeFont(btn.dataset.size) === savedFont();
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
-  function bindFontToggle() {
-    $$('.js-font-toggle').forEach(function (btn) {
+  function savedContrast() {
+    try { return localStorage.getItem(CONTRAST_KEY) === '1'; } catch (e) { return false; }
+  }
+  function applyContrast() {
+    var on = savedContrast();
+    document.documentElement.classList.toggle('contrast', on);
+    return on;
+  }
+  function setContrast(on) {
+    try { localStorage.setItem(CONTRAST_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
+    applyContrast();
+    $$('.js-contrast').forEach(paintContrastBtn);
+  }
+  function paintContrastBtn(btn) {
+    btn.setAttribute('aria-pressed', savedContrast() ? 'true' : 'false');
+  }
+  var comfortBound = false;
+  function bindComfort() {
+    if (comfortBound) {
+      $$('.js-font-size').forEach(paintFontBtn);
+      $$('.js-contrast').forEach(paintContrastBtn);
+      return;
+    }
+    comfortBound = true;
+    $$('.js-font-size').forEach(function (btn) {
       paintFontBtn(btn);
       btn.addEventListener('click', function () {
-        setFont(savedFont() === 'large' ? 'normal' : 'large');
-        toast(savedFont() === 'large' ? '글자를 크게 보여 드립니다.' : '글자를 보통 크기로 바꿨습니다.');
+        var v = normalizeFont(btn.dataset.size);
+        setFont(v);
+        toast(FONT_LABEL[v] + ' (' + v + '%)로 바꿨습니다.');
+        try { window.dispatchEvent(new Event('bea:comfort')); } catch (e) { /* 무시 */ }
+      });
+    });
+    $$('.js-contrast').forEach(function (btn) {
+      paintContrastBtn(btn);
+      btn.addEventListener('click', function () {
+        var on = !savedContrast();
+        setContrast(on);
+        toast(on ? '선명한 색으로 바꿨습니다.' : '기본 색으로 되돌렸습니다.');
       });
     });
   }
+  /* 예전 이름 호환 */
+  function bindFontToggle() { bindComfort(); }
 
   // ---------------------------------------------------------------------------
   // 서버 연결 — 1순위 Supabase(RPC bea_api) → 2순위 Apps Script(/exec) → 3순위 체험 모드
@@ -514,12 +618,13 @@
     comma: comma, won: won, feeText: feeText, pad2: pad2, pad3: pad3,
     nowStamp: nowStamp, todayStr: todayStr, isValidDateStr: isValidDateStr, parseYmd: parseYmd,
     weekdayKo: weekdayKo, isValidTime: isValidTime, addDays: addDays, dateKo: dateKo, shortDateKo: shortDateKo,
-    formatRange: formatRange,
+    formatRange: formatRange, dateCardHtml: dateCardHtml, serialText: serialText,
     onlyDigits: onlyDigits, phoneInput: phoneInput, isValidMobile: isValidMobile, isValidPhone: isValidPhone,
-    maskPhone: maskPhone, telUri: telUri, telLink: telLink, accountNumberOf: accountNumberOf, safeUrl: safeUrl,
+    maskPhone: maskPhone, telUri: telUri, telLink: telLink, accountNumberOf: accountNumberOf, extractAccountDigits: extractAccountDigits, safeUrl: safeUrl,
     EDU_STATUS_LABEL: EDU_STATUS_LABEL, APP_STATUS: APP_STATUS, QTYPE_LABEL: QTYPE_LABEL,
-    eduStatusLabel: eduStatusLabel, eduStatusBadge: eduStatusBadge, appBadge: appBadge,
-    savedFont: savedFont, applyFont: applyFont, setFont: setFont, bindFontToggle: bindFontToggle,
+    eduStatusLabel: eduStatusLabel, eduStatusBadge: eduStatusBadge, appBadge: appBadge, normStatus: normStatus,
+    savedFont: savedFont, savedFontLegacy: savedFontLegacy, applyFont: applyFont, setFont: setFont, bindFontToggle: bindFontToggle, bindComfort: bindComfort,
+    savedContrast: savedContrast, setContrast: setContrast,
     supabaseUrl: supabaseUrl, supabaseKey: supabaseKey, isSupabase: isSupabase, gasUrl: gasUrl, isGas: isGas,
     hasServer: hasServer, serverLabel: serverLabel, callApi: callApi, sleep: sleep,
     toast: toast, openModal: openModal, closeModal: closeModal, infoDialog: infoDialog, confirmModal: confirmModal,
@@ -528,4 +633,6 @@
   };
 
   applyFont();
+  applyContrast();
+  bindComfort();
 })();

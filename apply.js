@@ -1,4 +1,4 @@
-/* 비로자나 교육신청앱 — 신청 페이지 (교육 목록 · 상세 · 자동 HTML 포스터 · 신청서 · 내 신청 조회·취소) */
+/* 비로자나 교육신청앱 — 신청 페이지 (교육 목록 · 상세 · 자동 HTML 포스터 · 신청서 · 신청 조회·취소) */
 (function () {
   'use strict';
 
@@ -18,12 +18,23 @@
       cancelFor: null,
       lookupQuery: null,
       lookupResults: null,
+      lookupOpen: false,
       submitted: null,
       myStatus: {}
     }
   };
 
   var els = {};
+  var ctaTicking = false;
+  var spyObserver = null;
+  var spyScrollHandler = null;
+  var revealObserver = null;
+  var revealTimer = null;
+  var resizeObserver = null;
+
+  function prefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
 
   // ---------------------------------------------------------------------------
   // 시작
@@ -60,6 +71,16 @@
     els.detail.addEventListener('submit', onDetailSubmit);
 
     window.addEventListener('popstate', function () { route(); window.scrollTo(0, 0); });
+    window.addEventListener('resize', function () { updateStickyMetrics(); updateCtaBar(); });
+    window.addEventListener('bea:comfort', function () { updateStickyMetrics(); setTimeout(updateCtaBar, 0); });
+    window.addEventListener('scroll', function () {
+      if (ctaTicking) return;
+      ctaTicking = true;
+      requestAnimationFrame(function () { ctaTicking = false; updateCtaBar(); });
+    }, { passive: true });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.ui.lookupOpen) closeLookup();
+    });
 
     load();
   }
@@ -78,9 +99,6 @@
   }
 
   function reloadPublic() {
-    if (!B.hasServer() && window.BEA_DEMO) {
-      // 체험 모드는 즉시 읽는다
-    }
     return B.callApi('getPublicState').then(function (res) {
       if (res.ok && res.state) applyPublicState(res.state);
     });
@@ -110,6 +128,8 @@
     state.ui.cancelFor = null;
     state.ui.lookupQuery = null;
     state.ui.lookupResults = null;
+    state.ui.lookupOpen = false;
+    document.body.classList.remove('lookup-open');
     state.ui.myStatus = {};
     if (!keepSubmitted) state.ui.submitted = null;
   }
@@ -153,11 +173,117 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 공통: 스크롤 등장 효과 · 고정 바 높이 · 스크롤 감지
+  // ---------------------------------------------------------------------------
+
+  function initReveal() {
+    if (revealObserver) { revealObserver.disconnect(); revealObserver = null; }
+    var nodes = B.$$('#detailView [data-reveal]').concat(B.$$('#listView [data-reveal]'));
+    if (!nodes.length) return;
+    var root = document.documentElement;
+    if (prefersReducedMotion() || !('IntersectionObserver' in window)) { root.classList.add('rv-all'); return; }
+    root.classList.add('rv-ready');
+
+    function showInView() {
+      nodes.forEach(function (el) {
+        if (el.classList.contains('is-in')) return;
+        var r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight * 0.94 && r.bottom > 0) el.classList.add('is-in');
+      });
+    }
+    revealObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('is-in'); revealObserver.unobserve(en.target); }
+      });
+    }, { root: null, rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
+    nodes.forEach(function (el) { revealObserver.observe(el); });
+    showInView();
+    /* 안전장치: JS 지연·오류 시에도 3초 뒤 모두 강제 표시 */
+    if (revealTimer) clearTimeout(revealTimer);
+    revealTimer = setTimeout(function () { root.classList.add('rv-all'); }, 3000);
+  }
+
+  function updateStickyMetrics() {
+    var head = $('siteHead');
+    var tabs = $('secTabs');
+    var hh = head ? Math.round(head.getBoundingClientRect().height) : 0;
+    var th = tabs ? Math.round(tabs.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--head-h', hh + 'px');
+    document.documentElement.style.setProperty('--tabs-h', th + 'px');
+    if (tabs) {
+      var tabbarH = Math.round(tabs.getBoundingClientRect().height);
+      document.documentElement.style.setProperty('--sticky-h', (hh + tabbarH) + 'px');
+    } else {
+      document.documentElement.style.setProperty('--sticky-h', hh + 'px');
+    }
+  }
+
+  function observeHeaderSize() {
+    if (resizeObserver) { try { resizeObserver.disconnect(); } catch (e) { /* 무시 */ } resizeObserver = null; }
+    if (typeof ResizeObserver === 'undefined') return;
+    resizeObserver = new ResizeObserver(function () { updateStickyMetrics(); });
+    var head = $('siteHead'); if (head) resizeObserver.observe(head);
+    var tabs = $('secTabs'); if (tabs) resizeObserver.observe(tabs);
+  }
+
+  function initScrollSpy() {
+    if (spyObserver) { spyObserver.disconnect(); spyObserver = null; }
+    if (spyScrollHandler) { window.removeEventListener('scroll', spyScrollHandler); spyScrollHandler = null; }
+    var tabs = B.$$('#secTabs [data-tab-target]');
+    var secs = tabs.map(function (t) { return $(t.dataset.tabTarget); }).filter(Boolean);
+    if (!secs.length) return;
+
+    function setActive(id) {
+      if (state.ui.lookupOpen) return;
+      tabs.forEach(function (t) {
+        var on = t.dataset.tabTarget === id;
+        t.classList.toggle('is-active', on);
+        if (on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
+      });
+    }
+    window.__beaSetSecActive = setActive;
+
+    function runSpy() {
+      if (state.ui.lookupOpen) return;
+      var head = $('siteHead'); var tb = $('secTabs');
+      var hh = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0);
+      var y = window.scrollY + hh + 24;
+      var cur = secs[0].id;
+      secs.forEach(function (s) {
+        var top = s.getBoundingClientRect().top + window.scrollY;
+        if (top <= y) cur = s.id;
+      });
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 6) cur = secs[secs.length - 1].id;
+      setActive(cur);
+    }
+
+    var ticking = false;
+    spyScrollHandler = function () {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () { ticking = false; runSpy(); });
+    };
+    window.addEventListener('scroll', spyScrollHandler, { passive: true });
+
+    if (!('IntersectionObserver' in window)) { setActive(secs[0].id); return; }
+    var head = $('siteHead'); var tb = $('secTabs');
+    var offset = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0);
+    spyObserver = new IntersectionObserver(function () { runSpy(); }, {
+      root: null, rootMargin: '-' + Math.round(offset + 4) + 'px 0px -56% 0px', threshold: 0
+    });
+    secs.forEach(function (s) { spyObserver.observe(s); });
+    setActive(secs[0].id);
+    runSpy();
+  }
+
+  // ---------------------------------------------------------------------------
   // 교육 목록
   // ---------------------------------------------------------------------------
 
   function renderList() {
     els.detail.hidden = true; els.loading.hidden = true; els.list.hidden = false;
+    document.body.classList.remove('lookup-open');
+    state.ui.lookupOpen = false;
     els.listIntro.textContent = state.settings.appIntro || '비로자나국제선원에서 마련한 스님 대상 교육 일정을 확인하고 신청하실 수 있습니다.';
 
     var counts = { all: state.educations.length, open: 0, upcoming: 0, closed: 0 };
@@ -180,11 +306,62 @@
       return e.status === 'closed' || e.status === 'ended';
     });
     els.count.textContent = '교육 ' + list.length + '개';
-    els.grid.innerHTML = list.map(eduCardHtml).join('');
+    els.grid.innerHTML = list.map(function (edu, i) { return eduCardHtml(edu, i); }).join('');
     els.listEmpty.hidden = list.length > 0;
+    updateStickyMetrics();
+    observeHeaderSize();
+    updateCtaBar();
+    initReveal();
   }
 
-  function eduCardHtml(edu) {
+  // ---------------------------------------------------------------------------
+  // 하단 고정 CTA 바 (신청 상세에서만) — 왼쪽 상태 1줄 + 주 버튼 1개
+  // ---------------------------------------------------------------------------
+
+  function updateCtaBar() {
+    var bar = $('ctaBar');
+    if (!bar) { document.body.classList.remove('has-cta-bar'); return; }
+    var edu = currentEdu();
+    if (!edu || els.detail.hidden) {
+      bar.hidden = true;
+      document.body.classList.remove('has-cta-bar');
+      return;
+    }
+    var view = computeView(edu);
+    var done = !!(state.ui.submitted && state.ui.submitted.eduId === edu.id);
+    if (done || state.ui.lookupOpen) {
+      bar.hidden = true;
+      document.body.classList.remove('has-cta-bar');
+      return;
+    }
+    var st = $('ctaStatus'), btn = $('ctaBtn');
+    if (!st || !btn) return;
+    var head = $('siteHead'), tb = $('secTabs');
+    var line = (head ? head.offsetHeight : 0) + (tb ? tb.offsetHeight : 0) + 8;
+    var sec = $('sec-apply');
+    var inForm = sec ? (sec.getBoundingClientRect().top <= line) : false;
+    var statusText, btnText, showBtn = true;
+    if (view.canApply) {
+      statusText = view.isFull ? ('대기 ' + view.waitCount + '명') : (view.cap > 0 ? ('잔여 ' + view.remaining + '석') : '접수 중');
+      btnText = inForm ? (view.isFull ? '대기 등록' : '제출하기') : (view.isFull ? '대기 신청' : '신청하기');
+    } else {
+      statusText = applyTabLabel(edu, view);
+      showBtn = false;
+    }
+    st.textContent = statusText;
+    btn.hidden = !showBtn;
+    btn.textContent = btnText;
+    bar.dataset.mode = inForm ? 'submit' : 'scroll';
+    bar.hidden = false;
+    document.body.classList.add('has-cta-bar');
+  }
+
+  function statusBadgeHtml(edu) {
+    if (edu.status === 'open' && edu.isFull) return '<span class="badge badge--amber">정원 마감 · 대기 신청</span>';
+    return B.eduStatusBadge(edu.status);
+  }
+
+  function eduCardHtml(edu, idx) {
     var r = B.formatRange(edu);
     var thumb = edu.poster
       ? '<img src="' + esc(edu.poster) + '" alt="' + esc(edu.title) + ' 포스터">'
@@ -192,7 +369,7 @@
           (edu.series ? '<div class="edu-thumb__series">' + esc(edu.series) + '</div>' : '') +
           '<div class="edu-thumb__title">' + esc(edu.title) + '</div>' +
           (edu.hanja ? '<div class="edu-thumb__hanja">' + esc(edu.hanja) + '</div>' : '') +
-          '<div class="edu-thumb__date">' + esc(r.line) + '</div>' +
+          '<div class="edu-thumb__date"><span class="nowrap">' + esc(r.big + ' – ' + r.endBig) + '</span></div>' +
         '</div>';
     var btn = edu.status === 'open'
       ? '<button type="button" class="btn" data-open-edu="' + esc(edu.id) + '">' + (edu.isFull ? '대기 신청하기' : '신청하기') + '</button>'
@@ -200,12 +377,12 @@
     var remain = edu.isFull
       ? ('정원 마감 · 대기 ' + (edu.waitCount || 0) + '명')
       : ('잔여 <b>' + edu.remaining + '석</b> / 정원 ' + edu.capacity + '명');
-    return '<article class="edu-card" data-open-edu="' + esc(edu.id) + '" role="link" tabindex="0" aria-label="' + esc(edu.title) + ' 안내 보기">' +
+    return '<article class="edu-card" data-open-edu="' + esc(edu.id) + '" role="link" tabindex="0" aria-label="' + esc(edu.title) + ' 안내 보기" data-reveal style="--rv-delay:' + (idx * 70) + 'ms">' +
       '<div class="edu-card__thumb">' + thumb + '</div>' +
       '<div class="edu-card__body">' +
-        '<div class="edu-card__top">' + B.eduStatusBadge(edu.status) + '<span class="badge badge--gray">' + esc(r.nights) + '</span></div>' +
+        '<div class="edu-card__top">' + statusBadgeHtml(edu) + '</div>' +
         '<h2 class="edu-card__title">' + esc(edu.title) + (edu.hanja ? '<span class="hanja">' + esc(edu.hanja) + '</span>' : '') + '</h2>' +
-        '<p class="edu-card__date">' + esc(r.line) + '</p>' +
+        B.dateCardHtml(edu, { size: 'sm' }) +
         '<div class="edu-card__meta">' +
           (edu.target ? '<span><b>대상</b>' + esc(edu.target) + '</span>' : '') +
           '<span><b>참가비</b>' + esc(B.feeText(edu.fee)) + '</span>' +
@@ -225,24 +402,15 @@
   // 교육 상세
   // ---------------------------------------------------------------------------
 
-  function applyBtnLabel(edu, view) {
-    if (edu.status === 'open') return view.isFull ? ('대기 신청하기 (현재 대기 ' + view.waitCount + '명)') : '신청서 작성하기';
-    if (edu.status === 'upcoming') return '접수 예정';
-    if (edu.status === 'closed') return '접수 마감';
-    return '종료된 교육';
-  }
-
-  function applyButtonsHtml(edu, view, isMine, btnId) {
-    var h = '<button type="button" class="btn btn--lg" id="' + btnId + '" data-action="scroll-form"' + (view.canApply ? '' : ' disabled') + '>' + esc(applyBtnLabel(edu, view)) + '</button>';
-    if (isMine) h += '<button type="button" class="btn btn--lg btn--soft" data-action="scroll-my">내 신청 확인 · 취소</button>';
-    return h;
-  }
-
   function infoRow(label, valueHtml) {
     return '<div class="info-row"><dt>' + esc(label) + '</dt><dd>' + valueHtml + '</dd></div>';
   }
-  function kvRow(label, value) {
-    return '<div class="done-kv__row"><b>' + esc(label) + '</b><span>' + esc(value) + '</span></div>';
+  function kvRow(label, valueHtml, isHtml) {
+    return '<div class="done-kv__row"><b>' + esc(label) + '</b><span>' + (isHtml ? String(valueHtml || '') : esc(valueHtml)) + '</span></div>';
+  }
+
+  function lookupBadgeCount(eduId) {
+    return B.myForEdu(eduId).length;
   }
 
   function renderDetail(opts) {
@@ -252,37 +420,70 @@
     if (!edu) {
       els.detail.innerHTML = '<div class="wrap wrap--narrow"><a class="back-link" href="/" data-action="go-list">← 교육 목록으로</a>' +
         '<div class="notice notice--rose" style="margin-top:12px">교육을 찾을 수 없습니다. 목록에서 다시 골라 주세요.</div></div>';
+      updateStickyMetrics();
       return;
     }
     var qs = questionsFor(edu.id);
     var view = computeView(edu);
     els.detail.innerHTML = detailHtml(edu, qs, view);
     refreshMyRecords(edu.id);
+    updateStickyMetrics();
+    observeHeaderSize();
+    initScrollSpy();
+    updateLookupBadge();
+    if (state.ui.lookupOpen) showLookupOverlay(true);
+    updateCtaBar();
+    initReveal();
+    setTimeout(function () { updateStickyMetrics(); updateCtaBar(); }, 350);
     if (opts.scrollTo) {
       var el = $(opts.scrollTo);
       if (el) el.scrollIntoView({ block: 'start' });
     }
   }
 
+  function applyTabLabel(edu, view) {
+    if (edu.status === 'open') return view.isFull ? '대기 신청' : '신청';
+    if (edu.status === 'upcoming') return '접수 예정';
+    if (edu.status === 'closed') return '접수 마감';
+    return '종료';
+  }
+
   function detailHtml(edu, qs, view) {
     var r = view.range;
     var hasPoster = !!edu.poster;
-    var isMine = B.myForEdu(edu.id).length > 0;
     var hanja = edu.hanja ? String(edu.hanja).slice(0, 4) : '';
+    var hasProgram = Array.isArray(edu.program) && edu.program.length > 0;
+    var t = edu.teacher || {};
+    var hasTeacher = !!(t.name || t.bio);
+    var waitMode = view.canApply && view.isFull;
+    var lc = lookupBadgeCount(edu.id);
     var h = '';
-    h += '<div class="wrap wrap--narrow">';
+
+    // ---- 상단 고정 섹션 이동 탭 바 (1줄 가로 스크롤)
+    h += '<nav class="sec-tabs" id="secTabs" aria-label="교육 안내 빠른 이동"><div class="sec-tabs__inner">';
+    h += '<button type="button" class="sec-tab" data-tab-target="sec-info">안내</button>';
+    if (hasProgram) h += '<button type="button" class="sec-tab" data-tab-target="sec-schedule">일정</button>';
+    if (hasTeacher) h += '<button type="button" class="sec-tab" data-tab-target="sec-teacher">강사</button>';
+    h += '<button type="button" class="sec-tab" data-tab-target="sec-pay">입금</button>';
+    h += '<button type="button" class="sec-tab sec-tab--apply" data-tab-target="sec-apply"' + (view.canApply ? '' : ' disabled') + '>' + esc(applyTabLabel(edu, view)) + '</button>';
+    h += '<button type="button" class="sec-tab sec-tab--lookup" data-action="open-lookup" aria-haspopup="dialog" aria-expanded="false">조회·취소<span class="sec-tab__count" id="lookupCount"' + (lc ? '' : ' hidden') + '>' + lc + '</span></button>';
+    h += '</div></nav>';
+
+    h += '<div class="wrap wrap--narrow detail-wrap">';
     h += '<a class="back-link" href="/" data-action="go-list">← 교육 목록으로</a>';
     h += '<article class="poster-frame">';
 
-    // ---- 히어로: 제목 · 날짜/박수 뱃지 · 상단 신청 버튼
+    // ---- 히어로: 제목 · 상태 · 일정 카드 (신청 버튼은 상단 고정 탭에만 둔다)
     h += '<header class="hero' + (hasPoster ? ' hero--plain' : '') + '">';
     if (hanja) h += '<div class="watermark" aria-hidden="true">' + esc(hanja) + '</div>';
     if (edu.series) h += '<p class="eyebrow eyebrow--hero">' + esc(edu.series) + '</p>';
     h += '<h1>' + esc(edu.title) + (edu.hanja ? '<span class="hanja">' + esc(edu.hanja) + '</span>' : '') + '</h1>';
-    h += '<div class="date-line"><span>' + esc(r.line) + '</span><span class="date-badge">' + esc(r.nights) + '</span></div>';
-    h += '<div class="hero-actions">' + applyButtonsHtml(edu, view, isMine, 'heroApplyBtn') + '</div>';
-    if (view.canApply && view.isFull) {
-      h += '<div class="full-banner">현재 정원이 마감되어 대기자 ' + (view.waitCount + 1) + '번으로 등록됩니다. (현재 대기 ' + view.waitCount + '명)</div>';
+    h += '<div class="hero__badges">' + statusBadgeHtml(edu);
+    if (waitMode) h += '<span class="badge badge--gray">대기 ' + view.waitCount + '명</span>';
+    h += '</div>';
+    h += B.dateCardHtml(edu, { size: 'hero' });
+    if (waitMode) {
+      h += '<div class="full-banner">현재 정원이 마감되어 <b>대기자 ' + (view.waitCount + 1) + '번</b>으로 등록됩니다. (현재 대기 ' + view.waitCount + '명)</div>';
     }
     if (!hasPoster && edu.intro) h += '<p class="intro">' + esc(edu.intro) + '</p>';
     h += '</header>';
@@ -290,21 +491,16 @@
     // ---- 포스터 이미지 (등록된 경우)
     if (hasPoster) {
       h += '<div class="poster-box"><img id="posterImg" src="' + esc(edu.poster) + '" alt="' + esc(edu.title) + ' 포스터"><p class="poster-hint">포스터를 누르면 크게 볼 수 있습니다.</p></div>';
-      if (edu.intro) h += '<section class="body-sec"><h2 class="sec-label">INTRO · 소개</h2><p class="intro" style="margin-top:0">' + esc(edu.intro) + '</p></section>';
     }
 
-    // ---- 교육 안내
-    h += '<section class="body-sec">';
+    // ---- ① 안내
+    h += '<section class="body-sec" id="sec-info" data-sec data-reveal>';
     h += '<h2 class="sec-label">GUIDANCE · 교육 안내</h2>';
     h += '<dl class="info-grid">';
-    h += infoRow('일정', esc(r.full));
+    h += infoRow('일정', '<span class="nowrap">' + esc(r.big) + '</span> <span class="nowrap">' + esc(r.yearText) + '</span> · <span class="nowrap">' + esc(r.startLine) + '</span> ~ <span class="nowrap">' + esc(r.endLine) + '</span> · ' + esc(r.nightText));
     if (edu.target) h += infoRow('대상', esc(edu.target));
     h += infoRow('정원', '선착순 ' + view.cap + '명 (마감 시 대기자 순번 등록)');
-    var accNo = B.accountNumberOf(edu.bankInfo);
-    var feeLine = '<strong>' + esc(B.feeText(edu.fee)) + '</strong>';
-    if (Number(edu.fee) > 0) feeLine += ' (' + esc(B.won(edu.fee)) + ')';
-    if (edu.bankInfo) feeLine += ' · ' + esc(edu.bankInfo) + (accNo ? ' <button type="button" class="copy-chip" data-action="copy-account" data-account="' + esc(accNo) + '">계좌 복사</button>' : '');
-    h += infoRow('참가비', feeLine);
+    h += infoRow('참가비', '<strong>' + esc(B.feeText(edu.fee)) + '</strong>' + (Number(edu.fee) > 0 ? ' (' + esc(B.won(edu.fee)) + ')' : '') + ' <button type="button" class="link-btn" data-tab-target="sec-pay">입금 안내 보기</button>');
     if (edu.location) h += infoRow('장소', esc(edu.location));
     var contact = edu.contact || ((state.settings.orgName || '') + ' ' + (state.settings.defaultContact || '')).trim();
     if (contact) h += infoRow('문의', B.telLink(contact));
@@ -318,72 +514,120 @@
       '<div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:' + pct + '%"></div></div>' +
       '<span class="seat-bar__left' + (view.isFull ? ' is-full' : '') + '">' + esc(leftText) + '</span>' +
       '</div>';
+    if (hasPoster && edu.intro) h += '<p class="intro intro--insec">' + esc(edu.intro) + '</p>';
     h += '</section>';
 
-    // ---- 일자별 강좌 일정 + 강사 소개
-    var hasProgram = Array.isArray(edu.program) && edu.program.length > 0;
-    var t = edu.teacher || {};
-    var hasTeacher = !!(t.name || t.bio);
-    if (hasProgram || hasTeacher) {
-      h += '<section class="two-col">';
-      if (hasProgram) {
-        h += '<div><h2 class="sec-label">PROGRAM · 강좌 및 수행 일정</h2>';
-        var n = 0;
-        edu.program.forEach(function (day, di) {
-          h += '<div class="day-block"><div class="day-head">' + (di + 1) + '일차' + (day.date ? ' · ' + esc(day.date) : '') + '</div><ul class="day-list">';
-          (day.items || []).forEach(function (it) {
-            n += 1;
-            h += '<li><span class="num">' + n + '.</span><span>' + esc(it) + '</span></li>';
-          });
-          h += '</ul></div>';
+    // ---- ② 일정
+    if (hasProgram) {
+      h += '<section class="body-sec" id="sec-schedule" data-sec data-reveal>';
+      h += '<h2 class="sec-label">PROGRAM · 강좌 및 수행 일정</h2>';
+      var n = 0;
+      edu.program.forEach(function (day, di) {
+        h += '<div class="day-block"><div class="day-head">' + (di + 1) + '일차' + (day.date ? ' · ' + esc(day.date) : '') + '</div><ul class="day-list">';
+        (day.items || []).forEach(function (it) {
+          n += 1;
+          h += '<li><span class="num">' + n + '.</span><span>' + esc(it) + '</span></li>';
         });
-        h += '</div>';
-      }
-      if (hasTeacher) {
-        h += '<aside class="teacher-card">';
-        if (t.role) h += '<div class="teacher-role">' + esc(t.role) + '</div>';
-        if (t.name) h += '<h3 class="teacher-name">' + esc(t.name) + '</h3>';
-        if (t.bio) {
-          var lines = String(t.bio).split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
-          h += '<ul class="teacher-bio">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
-        }
-        if (t.books) h += '<div class="teacher-books">저서: ' + esc(t.books) + '</div>';
-        h += '</aside>';
-      }
+        h += '</ul></div>';
+      });
       h += '</section>';
     }
 
-    // ---- 하단 신청 CTA
-    h += '<div class="cta-bar"><div class="cta-note">' +
-      (view.canApply
-        ? (view.isFull ? '정원이 마감되어 대기자로 접수합니다. 아래 버튼으로 대기 신청서를 작성해 주세요.' : '참가비 입금 후 아래 버튼으로 신청서를 작성해 주세요.')
-        : '지금은 신청을 받지 않습니다.') +
-      '</div><div class="cta-bar__btns">' + applyButtonsHtml(edu, view, isMine, 'ctaApplyBtn') + '</div></div>';
-    h += '</article>';
+    // ---- ③ 강사
+    if (hasTeacher) {
+      h += '<section class="body-sec" id="sec-teacher" data-sec data-reveal>';
+      h += '<h2 class="sec-label">TEACHER · 강사 소개</h2>';
+      h += '<aside class="teacher-card">';
+      if (t.role) h += '<div class="teacher-role">' + esc(t.role) + '</div>';
+      if (t.name) h += '<h3 class="teacher-name">' + esc(t.name) + '</h3>';
+      if (t.bio) {
+        var lines = String(t.bio).split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+        h += '<ul class="teacher-bio">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+      }
+      if (t.books) h += '<div class="teacher-books">저서: ' + esc(t.books) + '</div>';
+      h += '</aside></section>';
+    }
+
+    // ---- ④ 입금
+    h += '<section class="body-sec" id="sec-pay" data-sec data-reveal>';
+    h += '<h2 class="sec-label">PAYMENT · 입금 안내</h2>';
+    h += payBoxHtml(edu, view);
+    h += '</section>';
+
+    h += '</article></div>';
+
+    // ---- ⑤ 신청 (신청서가 곧바로 시작 — 조회·취소는 상단 탭의 별도 화면)
+    h += '<div class="wrap wrap--narrow detail-apply-wrap">';
+    h += '<section class="apply-wrap" id="sec-apply" data-sec aria-label="신청서 작성"><div class="card form-card" id="formCard" data-reveal>' + formCardHtml(edu, qs, view) + '</div></section>';
     h += '</div>';
 
-    // ---- 내 신청 확인·취소 + 신청서
-    h += '<div class="wrap wrap--narrow">';
-    h += '<section class="card my-panel" id="myPanel" aria-label="내 신청 확인 및 취소">' + myPanelHtml(edu) + '</section>';
-    h += '<section class="apply-wrap" id="apply-form" aria-label="신청서 작성"><div class="card form-card" id="formCard">' + formCardHtml(edu, qs, view) + '</div></section>';
-    h += '</div>';
+    // ---- ⑥ 조회·취소 전용 화면 (상단 탭에서 열림)
+    h += '<div class="lookup-view" id="lookupView" hidden role="dialog" aria-modal="true" aria-labelledby="lookupViewTitle">' +
+      '<div class="lookup-view__bar"><div class="wrap wrap--narrow lookup-view__barrow">' +
+        '<h2 class="lookup-view__title" id="lookupViewTitle">신청 조회 · 취소</h2>' +
+        '<button type="button" class="btn btn--ghost btn--sm" id="lookupCloseBtn" data-action="close-lookup">닫기</button>' +
+      '</div></div>' +
+      '<div class="wrap wrap--narrow lookup-view__body"><div class="card my-panel" id="myPanel">' + lookupPanelHtml(edu) + '</div></div>' +
+    '</div>';
+
+    // ---- ⑦ 하단 고정 CTA 바 (왼쪽 상태 1줄 + 오른쪽 주 버튼 1개)
+    h += '<div class="cta-bar" id="ctaBar" hidden><div class="cta-bar__inner">' +
+      '<span class="cta-bar__status" id="ctaStatus"></span>' +
+      '<button type="button" class="btn cta-bar__btn" id="ctaBtn" data-action="cta-main"></button>' +
+    '</div></div>';
+
     return h;
   }
 
+  function payBoxHtml(edu, view) {
+    var accNo = B.accountNumberOf(edu.bankInfo);
+    var amount = '참가비 ' + esc(B.feeText(edu.fee)) + (Number(edu.fee) > 0 ? ' (' + esc(B.won(edu.fee)) + ')' : '');
+    var bank = edu.bankInfo ? '<div class="pay-box__bank">' + esc(edu.bankInfo) + '</div>' : '';
+    var copy = accNo ? '<div class="pay-box__copy"><span class="pay-box__account">계좌번호 ' + esc(accNo) + '</span><button type="button" class="btn btn--soft" data-action="copy-account" data-account="' + esc(accNo) + '">계좌번호 복사</button><span class="copy-hint">숫자만 복사됨</span></div>' : '';
+    if (view.canApply && view.isFull) {
+      return '<div class="pay-box" id="payBox">' +
+        '<div class="pay-box__title">대기자 확정 연락 후 입금 안내</div>' +
+        '<p class="pay-box__note">지금은 참가비를 입금하지 마세요. 정원에 자리가 생겨 <b>대기자 확정 연락을 받으신 뒤</b> 아래 계좌로 입금해 주시면 됩니다.</p>' +
+        '<div class="pay-box__amount">' + amount + '</div>' + bank + copy +
+      '</div>';
+    }
+    return '<div class="pay-box" id="payBox">' +
+      '<div class="pay-box__title">참가비를 먼저 입금하신 뒤 신청서를 작성해 주세요.</div>' +
+      '<div class="pay-box__amount">' + amount + '</div>' + bank + copy +
+      '<p class="pay-box__note">입금자명은 신청자 법명과 같게 적어 주시면 확인이 빠릅니다. 입금하신 날짜와 입금자명을 신청서에 적어 주세요.</p>' +
+    '</div>';
+  }
+
+  function applyPayHtml(edu, view) {
+    var accNo = B.accountNumberOf(edu.bankInfo);
+    var amount = esc(B.feeText(edu.fee)) + (Number(edu.fee) > 0 ? ' (' + esc(B.won(edu.fee)) + ')' : '');
+    if (view.canApply && view.isFull) {
+      return '<div class="apply-pay apply-pay--wait">' +
+        '<div class="apply-pay__row"><span class="apply-pay__label">참가비</span><span class="apply-pay__val">' + amount + '</span></div>' +
+        '<p class="apply-pay__note">지금은 입금하지 마세요. 정원에 자리가 생겨 <b>대기자 확정 연락을 받으신 뒤</b> 입금해 주세요.</p>' +
+      '</div>';
+    }
+    return '<div class="apply-pay">' +
+      '<div class="apply-pay__row"><span class="apply-pay__label">참가비</span><span class="apply-pay__val">' + amount + '</span></div>' +
+      (edu.bankInfo ? '<div class="apply-pay__row"><span class="apply-pay__label">입금 계좌</span><span class="apply-pay__val">' + esc(edu.bankInfo) + '</span></div>' : '') +
+      (accNo ? '<div class="apply-pay__copy"><button type="button" class="btn btn--soft btn--sm" data-action="copy-account" data-account="' + esc(accNo) + '">계좌번호 복사</button><span class="copy-hint">숫자만 복사됨</span></div>' : '') +
+      '<p class="apply-pay__note">참가비를 먼저 입금하신 뒤 아래 입금일자와 입금자명을 적어 주세요.</p>' +
+    '</div>';
+  }
+
   // ---------------------------------------------------------------------------
-  // 내 신청 확인 · 취소 / 다른 기기 조회
+  // 신청 조회 · 취소 (상단 탭에서 열리는 전용 화면)
   // ---------------------------------------------------------------------------
 
-  function myPanelHtml(edu) {
+  function lookupPanelHtml(edu) {
     var q = state.ui.lookupQuery || {};
-    var h = '<div class="my-panel__head"><h2 class="my-panel__title">내 신청 확인 · 취소</h2></div>';
-    h += '<p class="my-panel__sub">같은 휴대폰으로 다시 오시면 신청 내역이 자동으로 보입니다. 다른 기기에서는 법명과 휴대전화 번호가 모두 맞아야 조회·취소할 수 있습니다.</p>';
+    var h = '<p class="my-panel__sub">이 기기에 저장된 신청은 바로 아래에 보입니다. 다른 기기에서 신청하셨다면 법명과 휴대전화 번호가 모두 맞아야 조회·취소할 수 있습니다.</p>';
     h += '<div id="myCards">' + myCardsHtml(edu) + '</div>';
     h += '<div class="lookup-box">' +
-      '<h3 class="my-panel__title" style="font-size:1.05rem">다른 기기에서 내 신청 조회</h3>' +
+      '<h3 class="my-panel__title">다른 기기에서 내 신청 조회</h3>' +
       '<div class="lookup-grid">' +
         '<div class="field" style="margin-bottom:0"><label for="lookupName">법명</label><input class="input" id="lookupName" value="' + esc(q.dharmaName || '') + '" placeholder="예: 묘안" autocomplete="off"></div>' +
-        '<div class="field" style="margin-bottom:0"><label for="lookupPhone">휴대전화 번호</label><input class="input" id="lookupPhone" type="tel" inputmode="numeric" value="' + esc(q.phone || '') + '" placeholder="010-1234-5678" autocomplete="off"></div>' +
+        '<div class="field" style="margin-bottom:0"><label for="lookupPhone">휴대전화 번호</label><input class="input" id="lookupPhone" type="tel" inputmode="numeric" maxlength="13" value="' + esc(q.phone || '010-') + '" placeholder="010-1234-5678" autocomplete="off"></div>' +
       '</div>' +
       '<button type="button" class="btn btn--ghost" data-action="do-lookup">신청 조회하기</button>' +
       '<div id="lookupResults">' + lookupResultsHtml() + '</div>' +
@@ -435,15 +679,17 @@
 
   function recordNote(r) {
     if (r.kind === 'application') {
-      if (r.status === '미납') return '입금 확인 전입니다. 참가비를 입금하시면 확인 후 납부확인으로 바뀝니다.';
-      if (r.status === '납부확인') return '참가비 입금이 확인되었습니다.';
-      if (r.status === '취소요청') return '취소요청(환불대기) 상태입니다. 환불이 확인되면 환불완료로 바뀝니다.';
-      if (r.status === '환불완료') return '환불이 완료되었습니다.';
+      var st = B.normStatus(r.status);
+      if (st === '미확인') return '통장 확인 전입니다. 입금이 확인되면 납부로 바뀝니다.';
+      if (st === '납부') return '참가비 입금이 확인되었습니다.';
+      if (st === '미납') return '입금이 확인되지 않았습니다. 입금하신 뒤 확인해 주세요.';
+      if (st === '취소요청') return '취소요청(환불대기) 상태입니다. 환불이 확인되면 환불완료로 바뀝니다.';
+      if (st === '환불완료') return '환불이 완료되었습니다.';
       return '';
     }
     if (r.status === '대기') return waitOrderText(r) + '으로 등록되어 있습니다. 자리가 나면 남겨 주신 휴대전화로 연락드립니다.';
     if (r.status === '연락완료') return waitOrderText(r) + ' · 연락드렸습니다. 확정되면 참가자로 등록됩니다.';
-    if (r.status === '승격') return '참가자로 확정되었습니다. 접수번호 ' + (r.promotedAppNo || '-') + ' — 입금 안내를 확인해 주세요.';
+    if (r.status === '승격') return '참가자로 확정되었습니다. ' + (r.promotedAppNo ? (B.serialText(r.promotedAppNo) + '번 참가 신청 — ') : '') + '입금 안내를 확인해 주세요.';
     if (r.status === '취소') return '대기 신청이 취소되었습니다.';
     return '';
   }
@@ -456,13 +702,18 @@
     return all.map(function (r) { return myCardHtml(edu, r); }).join('');
   }
 
+  function recordHeading(r) {
+    if (r.kind === 'waitlist') return '대기 신청 · ' + waitOrderText(r);
+    return '참가 신청 · 번호 ' + B.serialText(r.no);
+  }
+
   function myCardHtml(edu, r) {
     var key = r.kind + ':' + r.no;
-    var active = (r.kind === 'application' && (r.status === '미납' || r.status === '납부확인')) ||
+    var rs = B.normStatus(r.status);
+    var active = (r.kind === 'application' && (rs === '미확인' || rs === '납부' || rs === '미납')) ||
                  (r.kind === 'waitlist' && (r.status === '대기' || r.status === '연락완료'));
-    var kindLabel = r.kind === 'waitlist' ? '대기 신청' : '참가 신청';
-    var h = '<div class="my-card" data-record="' + esc(key) + '">';
-    h += '<div class="my-card__top"><span class="my-card__no">' + kindLabel + ' · ' + esc(r.no) + '</span>' + recordBadge(r) + '</div>';
+    var h = '<div class="my-card" data-record="' + esc(r.kind + ':' + B.serialText(r.no)) + '">';
+    h += '<div class="my-card__top"><span class="my-card__no">' + esc(recordHeading(r)) + '</span>' + recordBadge(r) + '</div>';
     h += '<p class="my-card__line"><b>법명</b>' + esc(r.dharmaName || '') + '</p>';
     h += '<p class="my-card__line"><b>휴대전화</b>' + esc(r.phoneMasked || '') + '</p>';
     if (r.createdAt) h += '<p class="my-card__line"><b>' + (r.kind === 'waitlist' ? '신청일시' : '접수일시') + '</b>' + esc(r.createdAt) + '</p>';
@@ -483,11 +734,11 @@
 
   function cancelFormHtml(r) {
     var key = r.kind + ':' + r.no;
-    var paid = r.kind === 'application' && r.status === '납부확인';
+    var paid = r.kind === 'application' && B.normStatus(r.status) === '납부';
     var h = '<div class="cancel-form" data-cancel-form="' + esc(key) + '">';
     h += '<div class="field"><label for="cancelReason">취소 사유 <span class="opt">선택</span></label><textarea class="textarea" id="cancelReason" placeholder="예: 일정이 겹쳐 참석이 어렵습니다."></textarea></div>';
     if (r.kind === 'application') {
-      h += '<div class="field"><label for="refundBank">환불받을 은행 <span class="' + (paid ? 'req' : 'opt') + '">' + (paid ? '납부확인 · 환불 계좌' : '선택') + '</span></label><input class="input" id="refundBank" placeholder="예: 국민은행"></div>';
+      h += '<div class="field"><label for="refundBank">환불받을 은행 <span class="' + (paid ? 'req' : 'opt') + '">' + (paid ? '납부 · 환불 계좌' : '선택') + '</span></label><input class="input" id="refundBank" placeholder="예: 국민은행"></div>';
       h += '<div class="form-grid">' +
         '<div class="field"><label for="refundAccount">환불받을 계좌번호</label><input class="input" id="refundAccount" inputmode="numeric" placeholder="예: 000-00-000000"></div>' +
         '<div class="field"><label for="refundHolder">예금주</label><input class="input" id="refundHolder" placeholder="예금주 성명"></div>' +
@@ -518,7 +769,61 @@
     var edu = currentEdu();
     var p = $('myPanel');
     if (!edu || !p) return;
-    p.innerHTML = myPanelHtml(edu);
+    p.innerHTML = lookupPanelHtml(edu);
+    updateLookupBadge();
+  }
+
+  function updateLookupBadge() {
+    var countEl = $('lookupCount');
+    if (!countEl) return;
+    var n = state.eduId ? lookupBadgeCount(state.eduId) : 0;
+    countEl.textContent = n > 0 ? String(n) : '';
+    countEl.hidden = !(n > 0);
+    var tab = document.querySelector('#secTabs .sec-tab--lookup');
+    if (tab) tab.setAttribute('aria-label', '조회·취소' + (n > 0 ? ' (내 신청 ' + n + '건)' : ''));
+  }
+
+  function paintLookupTab(open) {
+    var tab = document.querySelector('#secTabs .sec-tab--lookup');
+    var v = $('lookupView');
+    if (v) v.hidden = !open;
+    document.body.classList.toggle('lookup-open', !!open);
+    var tabs = B.$$('#secTabs [data-tab-target]');
+    if (open) {
+      tabs.forEach(function (t) { t.classList.remove('is-active'); t.removeAttribute('aria-current'); });
+      if (tab) { tab.classList.add('is-active'); tab.setAttribute('aria-expanded', 'true'); }
+    } else {
+      if (tab) { tab.classList.remove('is-active'); tab.setAttribute('aria-expanded', 'false'); }
+    }
+  }
+
+  function showLookupOverlay(silent) {
+    var v = $('lookupView');
+    if (!v) return;
+    refreshMyPanel();
+    paintLookupTab(true);
+    if (!silent) {
+      var title = $('lookupViewTitle');
+      if (title) { title.setAttribute('tabindex', '-1'); try { title.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
+    }
+  }
+
+  function openLookup() {
+    var edu = currentEdu();
+    if (!edu) return;
+    state.ui.lookupOpen = true;
+    showLookupOverlay(false);
+    updateCtaBar();
+  }
+
+  function closeLookup() {
+    state.ui.lookupOpen = false;
+    paintLookupTab(false);
+    updateCtaBar();
+    if (typeof window.__beaSetSecActive === 'function') {
+      // 닫히면 현재 위치의 섹션으로 강조를 되돌린다
+      window.dispatchEvent(new Event('scroll'));
+    }
   }
 
   function refreshMyRecords(eduId) {
@@ -556,11 +861,12 @@
     var nameEl = $('lookupName'), phoneEl = $('lookupPhone');
     var name = (nameEl && nameEl.value || '').trim();
     var phone = (phoneEl && phoneEl.value || '').trim();
+    var digits = B.onlyDigits(phone);
     if (!silent) {
       if (!name) { B.toast('법명을 입력해 주세요.', true); if (nameEl) nameEl.focus(); return; }
-      if (B.onlyDigits(phone).length < 10) { B.toast('휴대전화 번호를 입력해 주세요.', true); if (phoneEl) phoneEl.focus(); return; }
+      if (digits.length < 10 || digits === '010') { B.toast('휴대전화 번호를 입력해 주세요.', true); if (phoneEl) phoneEl.focus(); return; }
     }
-    if (!name || B.onlyDigits(phone).length < 10) return;
+    if (!name || digits.length < 10 || digits === '010') return;
     B.callApi('lookupApplication', { eduId: edu.id, dharmaName: name, phone: phone }).then(function (res) {
       if (!res.ok) { if (!silent) B.toast(res.message || '조회하지 못했습니다.', true); return; }
       state.ui.lookupQuery = { dharmaName: name, phone: phone };
@@ -602,14 +908,12 @@
       else B.patchMyRecord(edu.id, kind, no, { status: '취소' });
       B.toast(kind === 'application' ? '취소 요청이 접수되었습니다. (취소요청 · 환불대기)' : '대기 신청을 취소했습니다.');
       var hadLookup = !!state.ui.lookupQuery;
+      var wasOpen = state.ui.lookupOpen;
       reloadPublic().then(function () {
-        renderDetail({ scrollTo: 'myPanel' });
-        if (hadLookup) {
-          var q = state.ui.lookupQuery;
-          var nEl = $('lookupName'), pEl = $('lookupPhone');
-          if (nEl) nEl.value = q.dharmaName; if (pEl) pEl.value = q.phone;
-          doLookup(true);
-        }
+        state.ui.lookupOpen = wasOpen;
+        renderDetail();
+        if (wasOpen) showLookupOverlay(true);
+        if (hadLookup) doLookup(true);
       });
     });
   }
@@ -618,11 +922,24 @@
   // 신청서
   // ---------------------------------------------------------------------------
 
+  function isChoiceQuestion(q) {
+    return q.type === 'select' && Array.isArray(q.options) && q.options.length > 0 && q.options.length <= 5;
+  }
+
   function qFieldHtml(q) {
     var id = 'q_' + q.id;
     var mark = q.required ? '<span class="req">필수</span>' : '<span class="opt">선택</span>';
     if (q.type === 'checkbox') {
       return '<div class="field"><label class="check-field" for="' + esc(id) + '"><input type="checkbox" id="' + esc(id) + '" data-qid="' + esc(q.id) + '" data-qtype="checkbox"><span>' + esc(q.label) + ' ' + mark + '</span></label><p class="field-error" id="err_' + esc(id) + '" hidden></p></div>';
+    }
+    if (isChoiceQuestion(q)) {
+      var name = 'q_' + q.id;
+      var opts = q.options.map(function (o) {
+        return '<label class="choice"><input type="radio" name="' + esc(name) + '" value="' + esc(o) + '" data-qid="' + esc(q.id) + '" data-qtype="choice"><span>' + esc(o) + '</span></label>';
+      }).join('');
+      return '<div class="field q-choice-field"><div class="field-label" id="qlbl_' + esc(q.id) + '">' + esc(q.label) + ' ' + mark + '</div>' +
+        '<div class="choice-group" role="radiogroup" aria-labelledby="qlbl_' + esc(q.id) + '">' + opts + '</div>' +
+        '<p class="field-error" id="err_' + esc(id) + '" hidden></p></div>';
     }
     var input;
     if (q.type === 'select') {
@@ -642,29 +959,31 @@
     if (!view.canApply) {
       var msg = edu.status === 'upcoming' ? '아직 접수 기간이 아닙니다. 접수가 시작되면 신청하실 수 있습니다.'
         : (edu.status === 'closed' ? '접수가 마감되었습니다.' : '종료된 교육입니다.');
-      return '<div class="form-title">신청서 작성</div><div class="notice">' + msg + '</div>';
+      return '<div class="form-title">신청 안내</div><div class="notice">' + msg + '</div>';
     }
     var waitMode = view.isFull;
-    var accNo = B.accountNumberOf(edu.bankInfo);
     var today = B.todayStr();
     var h = '';
-    h += '<div class="form-title">신청서 작성</div>';
-    h += '<p class="form-sub">별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요. 제출하시면 접수번호가 발급되고, 이 휴대폰에 신청 내역이 저장됩니다.</p>';
+    h += '<div class="form-title">' + (waitMode ? '대기 신청서 작성' : '신청서 작성') + '</div>';
+    h += '<p class="form-sub">' + (waitMode
+      ? '정원이 마감되어 지금 제출하시면 대기자로 등록됩니다. 별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요.'
+      : '별표(<span class="req">필수</span>)가 붙은 항목은 꼭 적어 주세요. 제출하시면 이 휴대폰에 신청 내역이 저장됩니다.') + '</p>';
     if (waitMode) {
       h += '<div class="notice notice--amber" style="margin-bottom:16px"><b>현재 정원이 마감되어 대기자 ' + (view.waitCount + 1) + '번으로 등록됩니다.</b> 지금은 참가비를 입금하지 마시고 대기자 확정 연락을 받으신 뒤 입금해 주세요.</div>';
     }
+    h += applyPayHtml(edu, view);
     h += '<form id="applyForm" novalidate autocomplete="on">';
 
     h += '<div class="form-sec-head">신청자 정보</div>';
     h += '<div class="field">' +
       '<label for="f_phone">휴대전화 번호 <span class="req">필수</span></label>' +
-      '<input class="input" id="f_phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="010-1234-5678">' +
+      '<input class="input" id="f_phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="13" value="010-" placeholder="010-1234-5678">' +
       '<p class="field-hint">가입 없이 본인 확인과 취소에 쓰입니다. 숫자만 입력해도 010-0000-0000 형식으로 바뀝니다.</p>' +
       '<p class="field-error" id="err_phone" hidden></p>' +
     '</div>';
     h += '<div class="form-grid">' +
       '<div class="field"><label for="f_dharma">법명 <span class="req">필수</span></label><input class="input" id="f_dharma" maxlength="30" placeholder="예: 묘안"><p class="field-error" id="err_dharma" hidden></p></div>' +
-      '<div class="field"><label for="f_temple">재적사찰 <span class="req">필수</span></label><input class="input" id="f_temple" maxlength="60" placeholder="예: 청련사"><p class="field-error" id="err_temple" hidden></p></div>' +
+      '<div class="field"><label for="f_temple">소속 <span class="req">필수</span></label><input class="input" id="f_temple" maxlength="60" placeholder="청련사 / ○○대학교 / ○○복지관"><p class="field-hint">재적사찰, 학교, 기관 등 해당하는 곳을 적어 주세요.</p><p class="field-error" id="err_temple" hidden></p></div>' +
     '</div>';
     h += '<div class="form-grid">' +
       '<div class="field"><label for="f_birth">세납 <span class="req">필수</span></label><input class="input" id="f_birth" inputmode="numeric" maxlength="3" placeholder="숫자만 (예: 58)"><p class="field-hint">세납(歲納)은 연세를 숫자로 적어 주세요.</p><p class="field-error" id="err_birth" hidden></p></div>' +
@@ -684,59 +1003,54 @@
       h += qs.map(qFieldHtml).join('');
     }
 
-    // ---- 입금 안내 (신청 버튼 바로 위)
-    if (waitMode) {
-      h += '<div class="pay-box" id="payBox">' +
-        '<div class="pay-box__title">대기자 확정 연락 후 입금 안내</div>' +
-        '<p class="pay-box__note">지금은 참가비를 입금하지 마세요. 정원에 자리가 생겨 <b>대기자 확정 연락을 받으신 뒤</b> 아래 계좌로 입금해 주시면 됩니다.</p>' +
-        '<div class="pay-box__amount">참가비 ' + esc(B.feeText(edu.fee)) + (Number(edu.fee) > 0 ? ' (' + esc(B.won(edu.fee)) + ')' : '') + '</div>' +
-        (edu.bankInfo ? '<div class="pay-box__bank">' + esc(edu.bankInfo) + '</div>' : '') +
-        (accNo ? '<div class="pay-box__copy"><span class="pay-box__account">계좌번호 ' + esc(accNo) + '</span><button type="button" class="btn btn--soft" data-action="copy-account" data-account="' + esc(accNo) + '">계좌번호 복사</button></div>' : '') +
-      '</div>';
-    } else {
-      h += '<div class="pay-box" id="payBox">' +
-        '<div class="pay-box__title">참가비를 먼저 입금하신 뒤 신청 버튼을 눌러 주세요.</div>' +
-        '<div class="pay-box__amount">참가비 ' + esc(B.feeText(edu.fee)) + (Number(edu.fee) > 0 ? ' (' + esc(B.won(edu.fee)) + ')' : '') + '</div>' +
-        (edu.bankInfo ? '<div class="pay-box__bank">' + esc(edu.bankInfo) + '</div>' : '') +
-        (accNo ? '<div class="pay-box__copy"><span class="pay-box__account">계좌번호 ' + esc(accNo) + '</span><button type="button" class="btn btn--soft" data-action="copy-account" data-account="' + esc(accNo) + '">계좌번호 복사</button></div>' : '') +
-        '<p class="pay-box__note">입금자명은 신청자 법명과 같게 적어 주시면 확인이 빠릅니다. 입금하신 날짜와 입금자명을 아래에 적어 주세요.</p>' +
-        '<div class="form-grid" style="margin-top:14px">' +
-          '<div class="field"><label for="f_depositDate">참가비 입금일자 <span class="req">필수</span></label><input class="input" id="f_depositDate" type="date" max="' + today + '" value=""><p class="field-warn" id="dateWarn" hidden>오늘 이후 날짜입니다. 입금하신 날짜를 확인해 주세요.</p><p class="field-error" id="err_depositDate" hidden></p></div>' +
-          '<div class="field"><label for="f_depositor">입금자명 <span class="req">필수</span></label><input class="input" id="f_depositor" maxlength="30" placeholder="예: 묘안"><p class="field-error" id="err_depositor" hidden></p></div>' +
-        '</div>' +
+    if (!waitMode) {
+      h += '<div class="form-sec-head">입금 확인</div>';
+      h += '<div class="form-grid">' +
+        '<div class="field"><label for="f_depositDate">참가비 입금일자 <span class="req">필수</span></label><input class="input" id="f_depositDate" type="date" max="' + today + '" value=""><p class="field-warn" id="dateWarn" hidden>오늘 이후 날짜입니다. 입금하신 날짜를 확인해 주세요.</p><p class="field-error" id="err_depositDate" hidden></p></div>' +
+        '<div class="field"><label for="f_depositor">입금자명 <span class="req">필수</span></label><input class="input" id="f_depositor" maxlength="30" placeholder="예: 묘안"><p class="field-error" id="err_depositor" hidden></p></div>' +
       '</div>';
     }
 
     h += '<div class="form-actions">' +
       '<button type="submit" class="btn btn--lg" id="submitBtn">' + (waitMode ? '대기 신청서 제출하기' : '신청서 제출하기') + '</button>' +
-      '<p class="field-hint" style="text-align:center">제출하시면 접수번호가 발급되고, 이 휴대폰에 신청 내역이 저장됩니다.</p>' +
+      '<p class="field-hint" style="text-align:center">제출하시면 이 휴대폰에 신청 내역이 저장되고, 확인·취소는 상단 [조회·취소]에서 하실 수 있습니다.</p>' +
     '</div>';
     h += '</form>';
     return h;
   }
 
+  /* 완료 화면: 원형 도장 대신 인라인 SVG 체크 아이콘 + 가로 한 줄 도장 배지 (큰 글씨에서도 깨지지 않음) */
+  var DONE_ICON = '<span class="done-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"></path></svg></span>';
+
   function doneHtml(edu, view, sub) {
     var r = sub.res;
     var isWait = r.mode === 'waitlist';
+    var extra = sub.extra || {};
+    var lodgingQ = null;
+    questionsFor(edu.id).forEach(function (q) { if (!lodgingQ && (q.id === 'q1' || /숙식/.test(q.label || ''))) lodgingQ = q; });
+    var lodgingVal = lodgingQ && extra[lodgingQ.id] ? String(extra[lodgingQ.id]) : '';
     var h = '<div class="done-panel">';
-    h += '<div class="done-panel__mark">' + (isWait ? '대기' : '접수') + '</div>';
+    h += '<div class="done-panel__mark">' + DONE_ICON + '<span class="done-stamp">' + (isWait ? '대기 접수' : '접수 완료') + '</span></div>';
     h += '<h3 class="done-panel__title">' + (isWait ? ('대기자 ' + r.waitOrder + '번으로 등록되었습니다') : '신청이 접수되었습니다') + '</h3>';
     h += '<p class="done-panel__sub">' + (isWait
-      ? '현재 정원이 마감되어 <b>대기자 ' + r.waitOrder + '번</b>으로 등록되었습니다. 자리가 나면 남겨 주신 휴대전화로 연락드립니다. 확정 연락을 받으신 뒤 참가비를 입금해 주세요.'
-      : '참가비 입금이 확인되면 <b>납부확인</b>으로 바뀝니다. 아래 접수번호를 저장해 두시면 조회·취소에 편합니다.') + '</p>';
+      ? '결원이 생기면 순서대로 연락드립니다. 확인·취소는 상단 [조회·취소] 메뉴에서 법명과 휴대전화 번호로 하실 수 있습니다.'
+      : '통장 확인 후 입금이 확정되면 \'납부\'로 바뀝니다. 확인·취소는 상단 [조회·취소] 메뉴에서 법명과 휴대전화 번호로 하실 수 있습니다.') + '</p>';
     h += '<div class="done-kv">';
-    h += kvRow(isWait ? '대기번호' : '접수번호', (isWait ? r.waitNo : r.appNo) || r.no || '');
-    h += kvRow('법명', r.dharmaName);
-    h += kvRow('휴대전화', sub.phone);
+    h += kvRow('법명', r.dharmaName || sub.dharmaName || '');
+    h += kvRow('소속', sub.temple || '');
+    if (lodgingQ) h += kvRow('숙식', lodgingVal || '-');
     if (!isWait) {
-      h += kvRow('참가비', B.feeText(r.fee) + ' (' + B.won(r.fee) + ')');
-      h += kvRow('입금일자', r.depositDate || sub.depositDate || '');
       h += kvRow('입금자명', r.depositor || sub.depositor || '');
+      h += kvRow('입금일자', r.depositDate || sub.depositDate || '');
+      h += kvRow('금액', B.feeText(r.fee) + ' (' + B.won(r.fee) + ')');
+      h += kvRow('상태', B.appBadge('미확인'), true);
+    } else {
+      h += kvRow('상태', '<span class="badge badge--amber">대기 ' + r.waitOrder + '번</span>', true);
     }
     h += kvRow(isWait ? '등록일시' : '접수일시', r.createdAt);
     h += '</div>';
     h += '<div class="done-actions">' +
-      '<button type="button" class="btn" data-action="scroll-my">내 신청 확인 · 취소하기</button>' +
+      '<button type="button" class="btn" data-action="open-lookup">조회·취소 열기</button>' +
       '<button type="button" class="btn btn--ghost" data-action="scroll-top">교육 안내로 돌아가기</button>' +
       '</div>';
     h += '</div>';
@@ -757,26 +1071,45 @@
 
   function scrollToEl(id) {
     var el = $(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el) el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
   }
-  function scrollToForm() {
-    scrollToEl('apply-form');
-    setTimeout(function () {
-      var f = $('f_phone');
-      if (f && !f.disabled) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
-    }, 420);
+
+  function onTabClick(tab) {
+    if (tab.disabled) return;
+    if (state.ui.lookupOpen) closeLookup();
+    var id = tab.dataset.tabTarget;
+    var tabs = B.$$('#secTabs [data-tab-target]');
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.classList.toggle('is-active', on);
+      if (on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
+    });
+    scrollToEl(id);
   }
 
   function onDetailClick(e) {
     if (e.target && e.target.id === 'posterImg') { openPoster(e.target.src); return; }
+    var tab = e.target.closest('[data-tab-target]');
+    if (tab) { e.preventDefault(); onTabClick(tab); return; }
     var a = e.target.closest('[data-action]');
     if (!a) return;
     var act = a.dataset.action;
     if (act === 'go-list') { e.preventDefault(); goList(); }
-    else if (act === 'scroll-form') { if (!a.disabled) scrollToForm(); }
-    else if (act === 'scroll-my') { scrollToEl('myPanel'); }
-    else if (act === 'scroll-top') { window.scrollTo({ top: 0, behavior: 'smooth' }); }
-    else if (act === 'copy-account') { B.copyWithToast(a.dataset.account || '', '계좌번호 ' + (a.dataset.account || '') + ' 를 복사했습니다.'); }
+    else if (act === 'cta-main') {
+      var bar = $('ctaBar');
+      if (bar && bar.dataset.mode === 'submit') {
+        var af = $('applyForm');
+        if (af) { if (af.requestSubmit) af.requestSubmit(); else { var sb = $('submitBtn'); if (sb) sb.click(); } }
+      } else {
+        var applyTab = document.querySelector('#secTabs .sec-tab[data-tab-target="sec-apply"]');
+        if (applyTab) onTabClick(applyTab);
+      }
+    }
+    else if (act === 'scroll-my') { onTabClick(document.querySelector('#secTabs .sec-tab--lookup')); openLookup(); }
+    else if (act === 'open-lookup') { openLookup(); }
+    else if (act === 'close-lookup') { closeLookup(); }
+    else if (act === 'scroll-top') { window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }
+    else if (act === 'copy-account') { var accDigits = B.extractAccountDigits(a.dataset.account || ''); B.copyWithToast(accDigits, '계좌번호 복사됨 (숫자만)'); }
     else if (act === 'open-cancel') { state.ui.cancelFor = a.dataset.kind + ':' + a.dataset.no; refreshMyPanel(); }
     else if (act === 'close-cancel') { state.ui.cancelFor = null; refreshMyPanel(); }
     else if (act === 'submit-cancel') { submitCancel(a); }
@@ -797,11 +1130,18 @@
     w.hidden = !(B.isValidDateStr(v) && v > B.todayStr());
   }
 
+  function formatPhoneField(t) {
+    var digits = B.onlyDigits(t.value).slice(0, 11);
+    if (!digits) { t.value = ''; return; }
+    if (digits === '010' && t.value.indexOf('-') !== -1) { t.value = '010-'; return; }
+    t.value = B.phoneInput(t.value);
+  }
+
   function onDetailInput(e) {
     var t = e.target;
     if (!t) return;
     if (t.id === 'f_phone' || t.id === 'lookupPhone') {
-      t.value = B.phoneInput(t.value);
+      formatPhoneField(t);
     } else if (t.id === 'f_birth' || t.id === 'f_ord') {
       t.value = String(t.value || '').replace(/\D/g, '').slice(0, 3);
       updateOrdWarn();
@@ -813,6 +1153,7 @@
     if (!t) return;
     if (t.id === 'f_birth' || t.id === 'f_ord') updateOrdWarn();
     if (t.id === 'f_depositDate') updateDateWarn();
+    if (t.id === 'f_phone' || t.id === 'lookupPhone') formatPhoneField(t);
   }
 
   function clearErrors() {
@@ -835,21 +1176,22 @@
     clearErrors();
     var firstBad = null;
     function bad(key, inputId, msg) {
-      var p = $('err_' + key); var inp = $(inputId);
+      var p = $('err_' + key); var inp = inputId ? $(inputId) : null;
       if (p) { p.textContent = msg; p.hidden = false; }
       if (inp) { inp.classList.add('is-invalid'); inp.setAttribute('aria-invalid', 'true'); }
       if (!firstBad) firstBad = inp || p;
     }
 
     var phone = val('f_phone').trim();
-    if (!phone) bad('phone', 'f_phone', '휴대전화 번호를 입력해 주세요.');
+    var phoneDigits = B.onlyDigits(phone);
+    if (!phone || phoneDigits === '010' || phoneDigits.length < 3) bad('phone', 'f_phone', '휴대전화 번호를 입력해 주세요.');
     else if (!B.isValidMobile(phone)) bad('phone', 'f_phone', '휴대전화 번호를 010-0000-0000 형식으로 입력해 주세요.');
 
     var dharmaName = val('f_dharma').trim();
     if (!dharmaName) bad('dharma', 'f_dharma', '법명을 입력해 주세요.');
 
     var temple = val('f_temple').trim();
-    if (!temple) bad('temple', 'f_temple', '재적사찰을 입력해 주세요.');
+    if (!temple) bad('temple', 'f_temple', '소속을 입력해 주세요.');
 
     var birthRaw = val('f_birth').trim();
     if (!birthRaw) bad('birth', 'f_birth', '세납을 입력해 주세요.');
@@ -864,15 +1206,22 @@
 
     var extra = {};
     qs.forEach(function (q) {
-      var el = form.querySelector('[data-qid="' + q.id + '"]');
-      if (!el) return;
       var key = 'q_' + q.id;
       if (q.type === 'checkbox') {
+        var el = form.querySelector('[data-qid="' + q.id + '"]');
+        if (!el) return;
         if (q.required && !el.checked) bad(key, el.id, '이 항목을 확인해 주세요.');
         extra[q.id] = el.checked ? '예' : '';
+      } else if (isChoiceQuestion(q)) {
+        var checked = form.querySelector('input[type="radio"][data-qid="' + q.id + '"]:checked');
+        var cv = checked ? checked.value : '';
+        if (q.required && !cv) bad(key, null, '이 항목을 골라 주세요.');
+        extra[q.id] = cv;
       } else {
-        var v = String(el.value || '').trim();
-        if (q.required && !v) bad(key, el.id, q.type === 'select' ? '이 항목을 골라 주세요.' : '이 항목을 입력해 주세요.');
+        var el2 = form.querySelector('[data-qid="' + q.id + '"]');
+        if (!el2) return;
+        var v = String(el2.value || '').trim();
+        if (q.required && !v) bad(key, el2.id, q.type === 'select' ? '이 항목을 골라 주세요.' : '이 항목을 입력해 주세요.');
         extra[q.id] = v;
       }
     });
@@ -947,12 +1296,16 @@
         eduId: edu.id, eduTitle: edu.title, kind: isWait ? 'waitlist' : 'application',
         no: isWait ? res.waitNo : res.appNo, cancelToken: res.cancelToken,
         dharmaName: res.dharmaName, phoneMasked: B.maskPhone(payload.phone),
-        status: isWait ? '대기' : '미납', waitOrder: res.waitOrder, fee: res.fee,
+        status: isWait ? '대기' : '미확인', waitOrder: res.waitOrder, fee: res.fee,
         depositDate: res.depositDate || '', depositor: res.depositor || '', createdAt: res.createdAt
       });
-      state.ui.submitted = { eduId: edu.id, res: res, phone: payload.phone, depositor: payload.depositor, depositDate: payload.depositDate };
+      state.ui.submitted = {
+        eduId: edu.id, res: res, phone: payload.phone, depositor: payload.depositor, depositDate: payload.depositDate,
+        temple: payload.temple, extra: payload.extra, dharmaName: payload.dharmaName
+      };
       state.ui.cancelFor = null;
-      reloadPublic().then(function () { renderDetail({ scrollTo: 'apply-form' }); });
+      state.ui.lookupOpen = false;
+      reloadPublic().then(function () { renderDetail({ scrollTo: 'sec-apply' }); updateCtaBar(); });
     });
   }
 
