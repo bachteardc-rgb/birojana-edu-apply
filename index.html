@@ -2,19 +2,26 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>비로자나 교육신청앱</title>
 <meta name="description" content="비로자나국제선원에서 마련한 스님 대상 교육 일정을 확인하고 신청하는 페이지입니다.">
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#8F4A54">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="비로자나신청">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="common.css?v=20261227j">
+<link rel="stylesheet" href="common.css?v=20261228a">
 </head>
 <body>
 
-<!-- 모바일: 100dvh 내부 스크롤 껍데기 (.app-scroll 만 스크롤 → Edge 주소창 덜컹거림 차단) / PC: 일반 문서 스크롤 그대로 -->
+<!-- [v2.5] 일반 문서 스크롤(window) — 모바일도 100dvh 내부 스크롤 껍데기 없음. 하단 CTA 바만 fixed + 스크롤 방향에 따라 자동 숨김 -->
 <div class="app-shell" id="appShell">
   <div class="app-scroll" id="appScroll">
     <header class="site-head" id="siteHead">
@@ -75,7 +82,7 @@
     </footer>
   </div><!-- /.app-scroll -->
 
-  <!-- 하단 고정 CTA 바: 모바일에서는 .app-shell 의 맨 아래 고정 슬롯(스크롤과 무관하게 픽셀 1px도 안 흔들림), PC에서는 화면 하단 fixed -->
+  <!-- 하단 고정 CTA 바: 모든 기기에서 화면 하단 fixed (safe-area padding) · 아래로 스크롤하면 transform 으로 부드럽게 숨김 -->
   <div class="cta-bar" id="ctaBar" hidden>
     <div class="cta-bar__inner">
       <span class="cta-bar__status" id="ctaStatus"></span>
@@ -101,9 +108,9 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="config.js?v=20261227j"></script>
-<script src="common.js?v=20261227j"></script>
-<script src="demo-store.js?v=20261227j"></script>
-<script src="apply.js?v=20261227j"></script>
+<script src="config.js?v=20261228a"></script>
+<script src="common.js?v=20261228a"></script>
+<script src="demo-store.js?v=20261228a"></script>
+<script src="apply.js?v=20261228a"></script>
 </body>
 </html>

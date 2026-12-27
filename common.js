@@ -209,55 +209,74 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 스크롤 — 모바일은 .app-scroll 내부 스크롤(100dvh), PC는 window 스크롤
+  // 스크롤 — [v2.5] 일반 문서 스크롤(window · document.scrollingElement) 기준
+  //   (모바일 100dvh 내부 스크롤 껍데기 제거 — .app-shell/.app-scroll 은 이제 일반 블록)
   // ---------------------------------------------------------------------------
 
   function isMobileShell() {
     try { return !!(window.matchMedia && window.matchMedia('(max-width: 760px)').matches); } catch (e) { return false; }
   }
-  /* 지금 스크롤을 담당하는 요소: 모바일 .app-scroll / PC null(window) */
-  function scrollEl() {
-    if (!isMobileShell()) return null;
-    var el = document.getElementById('appScroll');
-    return el || null;
-  }
+  /* 스크롤 담당 요소: 이제 항상 window(문서) — 예전 이름 호환용으로 남겨 둔다 */
+  function scrollEl() { return null; }
   function getScrollTop() {
-    var el = scrollEl();
-    if (el) return el.scrollTop || 0;
     return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
   }
   function getViewportHeight() {
-    var el = scrollEl();
-    if (el) return el.clientHeight || window.innerHeight;
-    return window.innerHeight;
+    return window.innerHeight || document.documentElement.clientHeight || 0;
   }
   function getScrollHeight() {
-    var el = scrollEl();
-    if (el) return el.scrollHeight;
-    return document.documentElement.scrollHeight;
+    return Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);
   }
   function scrollPageTo(top, opts) {
     opts = opts || {};
-    var behavior = opts.behavior || (opts.smooth ? 'smooth' : 'auto');
+    var smooth = (opts.behavior === 'smooth') || (!!opts.smooth && opts.behavior !== 'auto');
     var y = Math.max(0, Number(top) || 0);
-    var el = scrollEl();
-    if (el) {
-      if (behavior === 'smooth' && el.scrollTo) el.scrollTo({ top: y, behavior: 'smooth' });
-      else el.scrollTop = y;
-      return;
-    }
-    try { window.scrollTo({ top: y, behavior: behavior }); } catch (e) { window.scrollTo(0, y); }
+    try { window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'instant' }); }
+    catch (e) { window.scrollTo(0, y); }
   }
-  /* 스크롤 이벤트 듣기 — window 와 .app-scroll 둘 다 (화면 폭이 바뀌어도 그대로 동작) */
+  /* 스크롤 이벤트 듣기 — 이제 window(문서) 하나만 */
   function onPageScroll(fn, opts) {
-    window.addEventListener('scroll', fn, opts);
-    var el = document.getElementById('appScroll');
-    if (el) el.addEventListener('scroll', fn, opts);
+    window.addEventListener('scroll', fn, opts || { passive: true });
   }
   function offPageScroll(fn, opts) {
     window.removeEventListener('scroll', fn, opts);
-    var el = document.getElementById('appScroll');
-    if (el) el.removeEventListener('scroll', fn, opts);
+  }
+
+  /* [v2.5] 스크롤 방향 자동 숨김(하단 바) — GPU transform 만 바꾼다
+     · 아래로 스크롤(delta > 8px && scrollY > 80) → .is-scroll-hidden
+     · 위로 스크롤(delta < -8px) · 맨 위(scrollY <= 40) · 맨 아래 근처(scrollY + innerHeight >= scrollHeight - 60) → 보임
+     · canHide() 가 false 이면(입력 중·아주 큰 글씨·더보기 시트 열림 등) 항상 보임 */
+  function initScrollHide(bar, canHide) {
+    if (!bar) return null;
+    var TH = 8;
+    var lastY = getScrollTop();
+    var ticking = false;
+    function setHidden(on) {
+      if (on) bar.classList.add('is-scroll-hidden');
+      else bar.classList.remove('is-scroll-hidden');
+    }
+    function update() {
+      ticking = false;
+      if (!bar || bar.hidden || (canHide && !canHide())) { setHidden(false); lastY = getScrollTop(); return; }
+      var y = getScrollTop();
+      var vh = getViewportHeight();
+      var sh = getScrollHeight();
+      if (y <= 40 || (y + vh >= sh - 60)) { setHidden(false); lastY = y; return; }
+      var delta = y - lastY;
+      if (delta > TH && y > 80) { setHidden(true); lastY = y; return; }
+      if (delta < -TH) { setHidden(false); lastY = y; return; }
+    }
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      try { window.requestAnimationFrame(update); } catch (e) { update(); }
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', function () { setHidden(false); lastY = getScrollTop(); });
+    return {
+      update: update,
+      reset: function () { setHidden(false); lastY = getScrollTop(); }
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -276,8 +295,6 @@
       dharmaRank: extraText(ex.dharmaRank),
       angoCount: extraText(ex.angoCount),
       address: extraText(ex.address),
-      ordinationSaminiYear: extraText(ex.ordinationSaminiYear),
-      ordinationBhikkhuniYear: extraText(ex.ordinationBhikkhuniYear),
       eduOutside: extraRows(ex.eduOutside),
       eduInside: extraRows(ex.eduInside),
       meditationList: extraRows(ex.meditationList)
@@ -294,15 +311,8 @@
   function eduLines(rows) { return (rows || []).map(eduRowLine).filter(Boolean); }
   function medLines(rows) { return (rows || []).map(medRowLine).filter(Boolean); }
   function linesText(lines) { return (lines || []).filter(Boolean).join('\n'); }
-  /* 수계년도 표시용: '사미·사미니계 1998 / 비구·비구니계 2004' */
-  function ordinationText(x) {
-    var a = [];
-    if (x.ordinationSaminiYear) a.push('사미·사미니계 ' + x.ordinationSaminiYear);
-    if (x.ordinationBhikkhuniYear) a.push('비구·비구니계 ' + x.ordinationBhikkhuniYear);
-    return a.join(' / ');
-  }
   function hasExtInfo(x) {
-    return !!(x && (x.secularName || x.dharmaRank || x.angoCount || x.address || x.ordinationSaminiYear || x.ordinationBhikkhuniYear ||
+    return !!(x && (x.secularName || x.dharmaRank || x.angoCount || x.address ||
       x.eduOutside.length || x.eduInside.length || x.meditationList.length));
   }
 
@@ -728,12 +738,20 @@
     copyText: copyText, copyWithToast: copyWithToast, downloadFile: downloadFile,
     isMobileShell: isMobileShell, scrollEl: scrollEl, getScrollTop: getScrollTop, getViewportHeight: getViewportHeight,
     getScrollHeight: getScrollHeight, scrollPageTo: scrollPageTo, onPageScroll: onPageScroll, offPageScroll: offPageScroll,
+    initScrollHide: initScrollHide,
     extInfo: extInfo, eduRowLine: eduRowLine, medRowLine: medRowLine, eduLines: eduLines, medLines: medLines,
-    linesText: linesText, ordinationText: ordinationText, hasExtInfo: hasExtInfo, extraText: extraText,
+    linesText: linesText, hasExtInfo: hasExtInfo, extraText: extraText,
     getMyAll: getMyAll, myForEdu: myForEdu, saveMyRecord: saveMyRecord, patchMyRecord: patchMyRecord
   };
 
   applyFont();
   applyContrast();
   bindComfort();
+
+  /* [v2.5] PWA 서비스 워커 등록 — 설치 요건 충족용 최소 등록 (네트워크 우선, 자동 설치 배너 없음) */
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+    window.addEventListener('load', function () {
+      try { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () { /* 무시 */ }); } catch (e) { /* 무시 */ }
+    });
+  }
 })();

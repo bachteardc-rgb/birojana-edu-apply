@@ -113,25 +113,90 @@
     ];
 
     // 가상 스님 법명 + 010-0000-XXXX 더미 번호
+    // 가상 스님 법명 + 010-0000-XXXX 더미 번호
+    //   [v2.5] 수행이력서 1안 신청양식에 맞춘 더미 — 성명(속명)·법계·안거·주소·외전·내전·명상·참선수행·목표점·숙식 (수계년도 없음)
     var specs = [
       { no: 1, dharmaName: '묘안', birthYear: 62, ordYear: 35, temple: '청련사', depositDate: '2026-12-20', depositor: '묘안', status: '납부', createdAt: '2026-12-20 10:12', checkedAt: '2026-12-20 11:30',
-        jeonHistory: '은사 스님 은사로 득도, 청련사 선원 2안거', practiceHistory: '하안거·동안거 6회, 화두 참선', reason: '조사선의 흐름을 차분히 정리하고 싶어 신청했습니다.', question: '아비담마 강의는 교재가 따로 있습니까?', extra: { q1: '숙식 신청' } },
+        jeonHistory: '청련사 강원 · 2009~2012 · 사교과\n백련율원 · 2013 · 비구니계', practiceHistory: '청련사 선원 · 2014~2020 · 6안거\n고운선원 · 2021~2022 · 2안거',
+        reason: '조사선의 흐름을 차분히 정리하고 싶어 신청했습니다.', question: '아비담마 강의는 교재가 따로 있습니까?',
+        extra: {
+          q1: '숙식 신청', secularName: '서은하', dharmaRank: '비구니', angoCount: '12', address: '서울 종로구 청련길 18',
+          eduOutside: [{ school: '가온대학교', period: '1995~1999', major: '국어국문학' }, { school: '선화대학교', period: '2010~2012', major: '불교학 석사' }],
+          eduInside: [{ school: '청련사 강원', period: '2009~2012', major: '사교과' }, { school: '백련율원', period: '2013', major: '비구니계' }],
+          meditationList: [{ org: '청련사 선원', period: '2014~2020 · 6안거' }, { org: '고운선원', period: '2021~2022 · 2안거' }]
+        } },
       { no: 2, dharmaName: '정혜', birthYear: 58, ordYear: 28, temple: '연화사', depositDate: '2026-12-20', depositor: '정혜', status: '납부', createdAt: '2026-12-20 14:40', checkedAt: '2026-12-21 09:10',
-        jeonHistory: '강원 졸업 후 선원 정진', practiceHistory: '간화선 수행 8년', reason: '수행 중 마음의 정의가 늘 궁금해서 등현스님 강좌를 기다렸습니다.', question: '', extra: { q1: '숙식 신청' } },
+        jeonHistory: '연화사 강원 · 2011~2014 · 교리', practiceHistory: '연화사 선원 · 2015~2022 · 8안거',
+        reason: '수행 중 마음의 정의가 늘 궁금해서 등현스님 강좌를 기다렸습니다.', question: '',
+        extra: {
+          q1: '숙식 신청', secularName: '오세린', dharmaRank: '비구니', angoCount: '8', address: '부산 금정구 연화로 24',
+          eduOutside: [{ school: '한결대학교', period: '1998~2002', major: '심리학' }],
+          eduInside: [{ school: '연화사 강원', period: '2011~2014', major: '교리' }],
+          meditationList: [{ org: '연화사 선원', period: '2015~2022 · 8안거' }]
+        } },
       { no: 3, dharmaName: '보현', birthYear: 49, ordYear: 21, temple: '묘덕사', depositDate: '2026-12-21', depositor: '보현', status: '납부', createdAt: '2026-12-21 08:55', checkedAt: '2026-12-21 10:00',
-        jeonHistory: '승가대학원 석사과정', practiceHistory: '위빠사나 및 조사선 병행', reason: '초기불교와 조사선을 함께 공부할 기회라 참여하고 싶습니다.', question: '일자별 강좌 시간표를 알 수 있을까요?', extra: { q1: '숙식 신청' } },
+        jeonHistory: '묘덕사 강원 · 2003~2006 · 사교과', practiceHistory: '묘덕사 선원 · 2007~2021 · 12안거',
+        reason: '초기불교와 조사선을 함께 공부할 기회라 참여하고 싶습니다.', question: '일자별 강좌 시간표를 알 수 있을까요?',
+        extra: {
+          q1: '숙식 신청', secularName: '문채운', dharmaRank: '비구', angoCount: '15', address: '대구 달성군 묘덕길 7',
+          eduOutside: [{ school: '새벽대학교', period: '1990~1994', major: '철학' }, { school: '가온불교대학원', period: '2005~2007', major: '선학' }],
+          eduInside: [{ school: '묘덕사 강원', period: '2003~2006', major: '사교과' }],
+          meditationList: [{ org: '묘덕사 선원', period: '2007~2021 · 12안거' }]
+        } },
       { no: 4, dharmaName: '혜광', birthYear: 66, ordYear: 40, temple: '정수사', depositDate: '2026-12-21', depositor: '혜광(정수사)', status: '납부', createdAt: '2026-12-21 13:22', checkedAt: '2026-12-21 14:05',
-        jeonHistory: '율원·강원 졸업, 정수사 주지', practiceHistory: '염불과 간화선 수행', reason: '대중 일정을 비우고 오랜만에 강좌를 듣기 위해 신청합니다.', question: '', extra: { q1: '숙식 신청' } },
+        jeonHistory: '정수사 강원 · 1994~1997 · 율학\n정수사 율원 · 1998~2001 · 비구율', practiceHistory: '정수사 선원 · 2002~2016 · 15안거',
+        reason: '대중 일정을 비우고 오랜만에 강좌를 듣기 위해 신청합니다.', question: '',
+        extra: {
+          q1: '숙식 신청', secularName: '장세아', dharmaRank: '비구', angoCount: '22', address: '전남 순천시 정수사길 33',
+          eduOutside: [{ school: '하람대학교', period: '1982~1986', major: '농학' }],
+          eduInside: [{ school: '정수사 강원', period: '1994~1997', major: '율학' }, { school: '정수사 율원', period: '1998~2001', major: '비구율' }],
+          meditationList: [{ org: '정수사 선원', period: '2002~2016 · 15안거' }]
+        } },
       { no: 5, dharmaName: '자비', birthYear: 55, ordYear: 30, temple: '보리사', depositDate: '2026-12-22', depositor: '자비', status: '납부', createdAt: '2026-12-22 09:30', checkedAt: '2026-12-22 10:20',
-        jeonHistory: '강원 졸업', practiceHistory: '선원 안거 10회', reason: '견심과 견성, 유식·중관 강의가 기대되어 신청합니다.', question: '현장 등록도 가능한가요?', extra: { q1: '숙식 신청' } },
+        jeonHistory: '보리사 강원 · 2006~2009 · 교리', practiceHistory: '보리사 선원 · 2010~2020 · 10안거',
+        reason: '견심과 견성, 유식·중관 강의가 기대되어 신청합니다.', question: '현장 등록도 가능한가요?',
+        extra: {
+          q1: '숙식 신청', secularName: '배소헌', dharmaRank: '비구', angoCount: '10', address: '서울 은평구 보리길 11',
+          eduOutside: [{ school: '한빛대학교', period: '1993~1997', major: '행정학' }],
+          eduInside: [{ school: '보리사 강원', period: '2006~2009', major: '교리' }],
+          meditationList: [{ org: '보리사 선원', period: '2010~2020 · 10안거' }]
+        } },
       { no: 6, dharmaName: '일화', birthYear: 44, ordYear: 18, temple: '청련사', depositDate: '2026-12-22', depositor: '일화', status: '미확인', createdAt: '2026-12-22 16:05', checkedAt: '',
-        jeonHistory: '은사 스님 은사로 득도, 포교 활동', practiceHistory: '염불 수행 5년', reason: '포교 현장에서 신도들에게 조사선을 쉽게 전하고 싶습니다.', question: '', extra: { q1: '숙식 신청' } },
+        jeonHistory: '청련사 예비승가학교 · 2022~2023 · 기초교리', practiceHistory: '청련사 선원 · 2023~2025 · 3안거',
+        reason: '포교 현장에서 신도들에게 조사선을 쉽게 전하고 싶습니다.', question: '',
+        extra: {
+          q1: '숙식 신청', secularName: '윤다인', dharmaRank: '사미니', angoCount: '3', address: '충북 청주시 청련사길 5',
+          eduOutside: [{ school: '상생대학교', period: '2008~2012', major: '사회복지학' }],
+          eduInside: [{ school: '청련사 예비승가학교', period: '2022~2023', major: '기초교리' }],
+          meditationList: [{ org: '청련사 선원', period: '2023~2025 · 3안거' }]
+        } },
       { no: 7, dharmaName: '향적', birthYear: 71, ordYear: 45, temple: '연화사', depositDate: '2026-12-23', depositor: '향적', status: '미납', createdAt: '2026-12-23 09:15', checkedAt: '',
-        jeonHistory: '강원·율원 졸업', practiceHistory: '정진 수행', reason: '화두란 무엇인가, 돈수와 점수의 강의를 꼭 듣고 싶습니다.', question: '저녁 일정은 몇 시에 마칩니다까?', extra: { q1: '당일 통학' } },
+        jeonHistory: '연화사 강원 · 2000~2003 · 사교과\n연화율원 · 2004 · 율학', practiceHistory: '연화사 선원 · 2005~2020 · 14안거',
+        reason: '화두란 무엇인가, 돈수와 점수의 강의를 꼭 듣고 싶습니다.', question: '저녁 일정은 몇 시에 마칩니다까?',
+        extra: {
+          q1: '당일 통학', secularName: '조하람', dharmaRank: '비구', angoCount: '18', address: '경남 양산시 연화로 62',
+          eduOutside: [{ school: '새벽대학교', period: '1988~1992', major: '역사학' }],
+          eduInside: [{ school: '연화사 강원', period: '2000~2003', major: '사교과' }, { school: '연화율원', period: '2004', major: '율학' }],
+          meditationList: [{ org: '연화사 선원', period: '2005~2020 · 14안거' }]
+        } },
       { no: 8, dharmaName: '무애', birthYear: 52, ordYear: 25, temple: '묘덕사', depositDate: '2026-12-19', depositor: '무애', status: '취소요청', createdAt: '2026-12-19 11:00', checkedAt: '2026-12-19 12:10',
-        jeonHistory: '강원 졸업', practiceHistory: '선원 정진', reason: '초기불교에서 조사선까지의 흐름을 배우고 싶습니다.', question: '', extra: { q1: '숙식 신청' } },
+        jeonHistory: '묘덕사 강원 · 2014~2017 · 교리', practiceHistory: '묘덕사 선원 · 2018~2023 · 6안거',
+        reason: '초기불교에서 조사선까지의 흐름을 배우고 싶습니다.', question: '',
+        extra: {
+          q1: '숙식 신청', secularName: '임소담', dharmaRank: '비구', angoCount: '6', address: '경북 구미시 묘덕길 9',
+          eduOutside: [{ school: '한결대학교', period: '2000~2004', major: '컴퓨터공학' }],
+          eduInside: [{ school: '묘덕사 강원', period: '2014~2017', major: '교리' }],
+          meditationList: [{ org: '묘덕사 선원', period: '2018~2023 · 6안거' }]
+        } },
       { no: 9, dharmaName: '연화', birthYear: 60, ordYear: 33, temple: '정수사', depositDate: '2026-12-18', depositor: '연화', status: '환불완료', createdAt: '2026-12-18 09:40', checkedAt: '2026-12-18 10:30',
-        jeonHistory: '강원 졸업', practiceHistory: '간화선 수행', reason: '조사선 강좌에 관심이 있어 신청했습니다.', question: '', extra: { q1: '숙식 신청' } }
+        jeonHistory: '정수사 강원 · 2008~2011 · 사교과', practiceHistory: '정수사 선원 · 2012~2020 · 9안거',
+        reason: '조사선 강좌에 관심이 있어 신청했습니다.', question: '',
+        extra: {
+          q1: '숙식 신청', secularName: '고은결', dharmaRank: '비구니', angoCount: '9', address: '전북 익산시 정수사길 21',
+          eduOutside: [{ school: '서은대학교', period: '1994~1998', major: '간호학' }],
+          eduInside: [{ school: '정수사 강원', period: '2008~2011', major: '사교과' }],
+          meditationList: [{ org: '정수사 선원', period: '2012~2020 · 9안거' }]
+        } }
     ];
 
     var applications = specs.map(function (sp) {
@@ -154,15 +219,29 @@
       {
         waitNo: DEMO_EDU_ID.toUpperCase() + '-W01', eduId: DEMO_EDU_ID, eduTitle: DEMO_TITLE,
         phone: '010-0000-0010', dharmaName: '성도', birthYear: 48, ordYear: 20, temple: '보리사',
-        jeonHistory: '강원 졸업, 선원 정진', practiceHistory: '간화선 5년', reason: '정원이 차면 자리가 날 때 꼭 참석하고 싶습니다.', question: '',
-        extra: { q1: '숙식 신청' }, status: '대기', cancelToken: 'seedtokW01x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
+        jeonHistory: '보리사 강원 · 2004~2007 · 교리', practiceHistory: '보리사 선원 · 2008~2021 · 11안거',
+        reason: '정원이 차면 자리가 날 때 꼭 참석하고 싶습니다.', question: '',
+        extra: {
+          q1: '숙식 신청', secularName: '류한별', dharmaRank: '비구', angoCount: '14', address: '강원 춘천시 보리길 3',
+          eduOutside: [{ school: '하람대학교', period: '1991~1995', major: '교육학' }],
+          eduInside: [{ school: '보리사 강원', period: '2004~2007', major: '교리' }],
+          meditationList: [{ org: '보리사 선원', period: '2008~2021 · 11안거' }]
+        },
+        status: '대기', cancelToken: 'seedtokW01x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
         createdAt: '2026-12-23 15:10', updatedAt: '2026-12-23 15:10'
       },
       {
         waitNo: DEMO_EDU_ID.toUpperCase() + '-W02', eduId: DEMO_EDU_ID, eduTitle: DEMO_TITLE,
         phone: '010-0000-0011', dharmaName: '진여', birthYear: 57, ordYear: 31, temple: '청련사',
-        jeonHistory: '강원 졸업', practiceHistory: '염불·간화선 병행', reason: '조사선 강좌 소식을 늦게 들어 대기 신청합니다.', question: '대기 순번이 되면 문자로 알려 주시나요?',
-        extra: { q1: '숙식 신청' }, status: '대기', cancelToken: 'seedtokW02x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
+        jeonHistory: '청련사 강원 · 2013~2016 · 사교과', practiceHistory: '청련사 선원 · 2017~2023 · 7안거',
+        reason: '조사선 강좌 소식을 늦게 들어 대기 신청합니다.', question: '대기 순번이 되면 문자로 알려 주시나요?',
+        extra: {
+          q1: '숙식 신청', secularName: '서아린', dharmaRank: '비구니', angoCount: '7', address: '서울 서대문구 청련길 30',
+          eduOutside: [{ school: '가온대학교', period: '1999~2003', major: '불문학' }],
+          eduInside: [{ school: '청련사 강원', period: '2013~2016', major: '사교과' }],
+          meditationList: [{ org: '청련사 선원', period: '2017~2023 · 7안거' }]
+        },
+        status: '대기', cancelToken: 'seedtokW02x7f2', memo: '', contactedAt: '', promotedAppNo: '', cancelReason: '',
         createdAt: '2026-12-24 09:05', updatedAt: '2026-12-24 09:05'
       }
     ];
@@ -408,9 +487,6 @@
     var ango = cleanStr(raw.angoCount, 3);
     out.angoCount = /^\d{1,3}$/.test(ango) ? ango : '';
     out.address = cleanStr(raw.address, 200);
-    var sy = cleanStr(raw.ordinationSaminiYear, 4), by = cleanStr(raw.ordinationBhikkhuniYear, 4);
-    out.ordinationSaminiYear = /^\d{4}$/.test(sy) ? sy : '';
-    out.ordinationBhikkhuniYear = /^\d{4}$/.test(by) ? by : '';
     out.eduOutside = cleanHistRows(raw.eduOutside, ['school', 'period', 'major'], [60, 40, 60]);
     out.eduInside = cleanHistRows(raw.eduInside, ['school', 'period', 'major'], [60, 40, 60]);
     out.meditationList = cleanHistRows(raw.meditationList, ['org', 'period'], [60, 40]);

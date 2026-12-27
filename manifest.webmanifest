@@ -1,0 +1,28 @@
+{
+  "id": "./",
+  "name": "비로자나 교육신청앱",
+  "short_name": "비로자나신청",
+  "description": "비로자나국제선원 스님 대상 교육 일정 확인과 신청",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FCF5F6",
+  "theme_color": "#8F4A54",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

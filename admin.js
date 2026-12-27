@@ -57,6 +57,7 @@
 
   var els = {};
   var bound = false;
+  var adminHide = null;
 
   // ---------------------------------------------------------------------------
   // 시작 · 로그인
@@ -110,6 +111,9 @@
     var zoomBtn = $('reportZoomBtn');
     if (zoomBtn) zoomBtn.addEventListener('click', toggleReportZoom);
     window.addEventListener('resize', function () { if (!$('reportView').hidden) fitReportSheet(); });
+
+    /* [v2.5] 관리자 하단 바 자동 숨김 — 더보기 시트/입력 중/아주 큰 글씨일 때는 숨기지 않음 */
+    adminHide = B.initScrollHide(els.bottomBar, adminBarCanHide);
 
     A.token = readStoredToken();
     if (A.token) {
@@ -365,10 +369,21 @@
     A.ui.moreOpen = !!open;
     if (els.moreBackdrop) els.moreBackdrop.hidden = !open;
     if (els.moreSheet) els.moreSheet.hidden = !open;
+    if (open && adminHide) adminHide.reset();
     renderTabs();
   }
   function closeMoreSheet() { if (A.ui.moreOpen) setMoreSheet(false); }
   function toggleMoreSheet() { setMoreSheet(!A.ui.moreOpen); }
+
+  /* [v2.5] 하단 바 자동 숨김 가능 여부 — 더보기 시트가 열려 있을 때는 절대 숨기지 않음 */
+  function adminBarCanHide() {
+    if (!document.body.classList.contains('admin-staff-on')) return false;
+    if (A.ui && A.ui.moreOpen) return false;
+    if (document.documentElement.getAttribute('data-font') === '150') return false;
+    var ae = document.activeElement;
+    if (ae && ae.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return false;
+    return true;
+  }
 
   function switchTab(id) {
     A.tab = id;
@@ -378,6 +393,7 @@
     renderTabs();
     renderTab();
     B.scrollPageTo(0);
+    if (adminHide) adminHide.reset();
   }
   function goTab(id) { switchTab(id); }
 
@@ -617,16 +633,19 @@
     });
   }
 
-  /* 입금 상태 3단계 버튼 — 입금확인(→납부) · 미납 · 미확인(되돌리기) */
+  /* 입금 상태 버튼 — 지금 상태 버튼은 숨긴다 (v2.5)
+     · 납부(확정): 버튼 없음 → [상세]만 (되돌리기는 상세 모달 안에서만)
+     · 미확인: [입금확인] [미납]
+     · 미납:   [입금확인] [미확인]
+     · 그 밖(취소요청·환불완료 등): 버튼 없음 */
   function toggleBtnHtml(a) {
     var st = B.normStatus(a.status);
-    if (st !== '미확인' && st !== '납부' && st !== '미납') {
-      return '<button type="button" class="tog tog--gray" disabled aria-label="' + esc(st) + '">' + esc(st) + '</button>';
-    }
-    var defs = [['납부', '입금확인', 'tog--green'], ['미납', '미납', 'tog--rose'], ['미확인', '미확인', 'tog--gray']];
+    var defs;
+    if (st === '미확인') defs = [['납부', '입금확인', 'tog--green'], ['미납', '미납', 'tog--rose']];
+    else if (st === '미납') defs = [['납부', '입금확인', 'tog--green'], ['미확인', '미확인', 'tog--gray']];
+    else return '';
     return '<span class="tog-group" role="group" aria-label="입금 상태">' + defs.map(function (d) {
-      var on = st === d[0];
-      return '<button type="button" class="tog ' + d[2] + (on ? ' is-current' : '') + '" data-act="set-pay" data-no="' + esc(serialOf(a)) + '" data-status="' + d[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + d[1] + '</button>';
+      return '<button type="button" class="tog ' + d[2] + '" data-act="set-pay" data-no="' + esc(serialOf(a)) + '" data-status="' + d[0] + '">' + d[1] + '</button>';
     }).join('') + '</span>';
   }
 
@@ -709,8 +728,6 @@
     if (ex.secularName) h += kv('성명(속명)', ex.secularName);
     if (ex.dharmaRank) h += kv('법계', ex.dharmaRank);
     if (ex.angoCount !== '') h += kv('안거', ex.angoCount + '회');
-    var ord = B.ordinationText(ex);
-    if (ord) h += kv('수계년도', ord);
     if (ex.address) h += kv('주소', ex.address);
     return h;
   }
@@ -1105,8 +1122,8 @@
     h += '<div class="export-grid">';
 
     h += '<div class="card export-card">' +
-      '<div class="export-card__title">신청서 정리 내역 (PDF · HTML)</div>' +
-      '<p class="export-card__desc">PDF 저장은 인쇄 창 없이 A4 가로 .pdf 파일로 바로 내려받습니다. 미리보기와 HTML 저장도 함께 있습니다.</p>' +
+      '<div class="export-card__title">신청서 정리 내역 (PDF)</div>' +
+      '<p class="export-card__desc">PDF 저장을 누르면 인쇄 창 없이 A4 가로 .pdf 파일로 바로 내려받습니다.</p>' +
       '<ul class="export-card__list">' +
         '<li>핵심 열: 번호 · 법명 · 소속 · 숙식 · 연락처 · 입금일 · 입금자 · 금액 · 상태</li>' +
         '<li>숙식 · 통학 인원과 금액 합계</li>' +
@@ -1114,9 +1131,6 @@
       '</ul>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
         '<button type="button" class="btn btn--lg" data-act="download-pdf" id="exportPdfBtn">PDF 저장</button>' +
-        '<button type="button" class="btn btn--ghost btn--lg" data-act="open-report">미리보기</button>' +
-        '<button type="button" class="btn btn--ghost btn--lg" data-act="save-html">HTML 저장</button>' +
-        '<button type="button" class="btn btn--ghost btn--sm" data-act="print-report" title="PC에서 인쇄 창으로 저장할 때">인쇄(PC)</button>' +
       '</div>' +
       '</div>';
 
@@ -1220,7 +1234,7 @@
     ]);
 
     /* 수행이력서(1안) 확장 항목 — 엑셀 최종참가명단에 추가되는 열 */
-    var EXTRA_COLS = ['성명(속명)', '법계', '안거', '주소', '수계(사미·사미니계)', '수계(비구·비구니계)', '학력·외전', '학력·내전', '명상·참선수행', '목표점'];
+    var EXTRA_COLS = ['성명(속명)', '법계', '안거', '주소', '학력·외전', '학력·내전', '명상·참선수행', '목표점'];
     var finalHeader = ['번호', '법명', '소속'];
     if (hasLodging()) finalHeader.push('숙식');
     finalHeader = finalHeader.concat(['연락처', '입금일', '입금자', '금액', '상태']);
@@ -1234,7 +1248,6 @@
       row = row.concat([a.phone, a.depositDate || '', a.depositor || '', feeOf(a), a.status]);
       row = row.concat([
         ex.secularName, ex.dharmaRank, ex.angoCount === '' ? '' : Number(ex.angoCount), ex.address,
-        ex.ordinationSaminiYear, ex.ordinationBhikkhuniYear,
         B.eduLines(ex.eduOutside).join('\n'), B.eduLines(ex.eduInside).join('\n'), B.medLines(ex.meditationList).join('\n'),
         a.reason || ''
       ]);
@@ -1262,7 +1275,7 @@
     '번호': 6, '법명': 10, '소속': 16, '숙식': 7, '연락처': 14, '입금일': 12, '입금자': 11,
     '금액': 12, '상태': 12, '취소사유': 24, '환불은행': 12, '환불계좌': 20, '예금주': 10,
     '요청일시': 17, '환불완료일시': 17, '처리자': 10,
-    '성명(속명)': 12, '법계': 10, '안거': 7, '주소': 28, '수계(사미·사미니계)': 14, '수계(비구·비구니계)': 14,
+    '성명(속명)': 12, '법계': 10, '안거': 7, '주소': 28,
     '학력·외전': 28, '학력·내전': 28, '명상·참선수행': 24, '목표점': 32
   };
   function xlsxColWidth(header) { return { width: XLSX_COL_W[header] || 20 }; }
@@ -1434,11 +1447,11 @@
       return h;
     }
 
-    /* 열 폭(합 100%): 번호 4 · 법명·속명 9 · 세납/법납·수계 9 · 소속·주소 12 · 연락처 11 · 숙식 7 · 입금/상태 12 · 수행이력서 20 · 목표점·질문 16 */
+    /* 열 폭(합 100%): 번호 4 · 법명·속명 9 · 세납/법납 9 · 소속·주소 12 · 연락처 11 · 숙식 7 · 입금/상태 12 · 수행이력서 20 · 목표점·질문 16 */
     var cols = [
       { label: '번호', w: 4, cls: 'c-no' },
       { label: '법명·속명', w: 9 },
-      { label: '세납/법납·수계', w: 9, cls: 'c-no' },
+      { label: '세납/법납', w: 9, cls: 'c-no' },
       { label: '소속·주소', w: 12 },
       { label: '연락처', w: 11, cls: 'c-no' },
       { label: '숙식', w: 7, cls: 'c-no' },
@@ -1458,8 +1471,6 @@
       var rankAngo = [ex.dharmaRank, ex.angoCount !== '' ? '안거 ' + ex.angoCount + '회' : ''].filter(Boolean).join(' · ');
       if (rankAngo) nameCell += '\n' + rankAngo;
       var birthCell = a.birthYear + ' / ' + a.ordYear;
-      if (ex.ordinationSaminiYear) birthCell += '\n사미 ' + ex.ordinationSaminiYear;
-      if (ex.ordinationBhikkhuniYear) birthCell += '\n비구 ' + ex.ordinationBhikkhuniYear;
       var templeCell = a.temple + (ex.address ? '\n주소 ' + ex.address : '');
       var histLines = [];
       if (outLines.length) histLines.push('외전: ' + outLines.join('\n'));
@@ -1616,7 +1627,7 @@
     var MARGIN = 10, PAGE_W = 277, PAGE_H = 190; // A4 가로 297×210mm, 사방 10mm 여백
 
     loadPdfLibs().then(function (ok) {
-      if (!ok) throw new Error('PDF 라이브러리를 불러오지 못했습니다. 잠시 후 다시 시도하거나 인쇄(PC)를 이용해 주세요.');
+      if (!ok) throw new Error('PDF 라이브러리를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
       // 미리보기의 transform:scale 영향을 받지 않도록 별도 오프스크린 종이(1080px)를 새로 그려 캡처한다
       sheet = document.createElement('div');
       sheet.className = 'pdf-sheet';
@@ -2116,6 +2127,15 @@
   function renderSettings() {
     var s = A.settings || {};
     var h = tabHead('계정·설정');
+    var u = A.user || {};
+    /* [v2.5] 갱신·비번·로그아웃 버튼이 모바일 상단에서 빠진 자리 — 설정 탭 맨 위 [내 계정] */
+    h += '<div class="card panel"><div class="panel__title">내 계정</div>' +
+      '<p class="panel__desc">' + esc(u.name || '') + (u.id ? ' (' + esc(u.id) + ')' : '') + (u.role ? ' · ' + esc(u.role) : '') + '</p>' +
+      '<div class="account-actions">' +
+        '<button type="button" class="btn btn--ghost" data-act="refresh-now">새로고침</button>' +
+        '<button type="button" class="btn btn--ghost" data-act="change-pw">비밀번호 변경</button>' +
+        '<button type="button" class="btn btn--ghost" data-act="logout-now">로그아웃</button>' +
+      '</div></div>';
     h += '<div class="card panel"><div class="panel__title">기관 설정</div>' +
       '<div class="form-grid">' +
         '<div class="field"><label for="setOrg">사찰·기관명 <span class="req">필수</span></label><input class="input" id="setOrg" maxlength="40" value="' + esc(s.orgName || '') + '"></div>' +
@@ -2246,7 +2266,7 @@
 
   function openChangePassword() {
     B.openModal({
-      title: '비번',
+      title: '비밀번호 변경',
       body: '<div class="field"><label for="cpCur">현재 비밀번호</label><input class="input" id="cpCur" type="password" autocomplete="current-password"></div>' +
         '<div class="field"><label for="cpNew">새 비밀번호 (6자 이상)</label><input class="input" id="cpNew" type="password" autocomplete="new-password"></div>' +
         '<div class="field"><label for="cpNew2">새 비밀번호 한 번 더</label><input class="input" id="cpNew2" type="password" autocomplete="new-password"></div>',
@@ -2374,6 +2394,9 @@
     else if (act === 'acc-edit') { var a1 = A.accounts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (a1) openAccountModal('edit', a1); }
     else if (act === 'acc-reset') { var a2 = A.accounts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (a2) openAccountModal('reset', a2); }
     else if (act === 'acc-toggle') { var a3 = A.accounts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (a3) toggleAccount(a3, el.dataset.active !== '1'); }
+    else if (act === 'refresh-now') { refreshAll().then(function () { B.toast('최신 내용으로 새로고침했습니다.'); }); }
+    else if (act === 'change-pw') { openChangePassword(); }
+    else if (act === 'logout-now') { doLogout(); }
     else if (act === 'demo-reset') { demoReset(); }
   }
 
