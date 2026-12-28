@@ -1,9 +1,9 @@
-/* 비로자나 교육신청앱 서비스 워커 — v20261228b
+/* 비로자나 교육신청앱 서비스 워커 — v20261228c
    · 목적: PWA 홈 화면 설치 요건 충족(최소) — 자동 설치 배너·팝업 없음
    · 원칙: 네트워크 우선(network-first) — 온라인일 때는 항상 서버 응답을 그대로 쓴다
    · Supabase API·외부 CDN(폰트·라이브러리) 요청은 가로채지 않는다 (오래된 캐시 방해 금지)
 */
-var CACHE = 'birojana-edu-v20261228b';
+var CACHE = 'birojana-edu-v20261228c';
 
 self.addEventListener('install', function () {
   self.skipWaiting();
