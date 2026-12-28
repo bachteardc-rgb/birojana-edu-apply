@@ -292,7 +292,7 @@
     var org = (A.settings && A.settings.orgName) || '비로자나국제선원';
     $('admOrg').textContent = '비로자나 교육신청앱';
     var subEl = $('admOrgSub'); if (subEl) subEl.textContent = org;
-    document.title = '비로자나 교육신청앱 · 관리';
+    document.title = '비로자나교육 관리';
     if (A.user) {
       $('stUserName').textContent = A.user.name + ' (' + A.user.id + ')';
       $('stUserRole').textContent = A.user.role;

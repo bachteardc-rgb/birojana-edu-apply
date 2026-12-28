@@ -130,7 +130,7 @@
     var org = state.settings.orgName || '비로자나국제선원';
     $('brandName').textContent = '비로자나 교육신청앱';
     $('brandSub').textContent = org;
-    document.title = '비로자나 교육신청앱 · ' + org;
+    document.title = '비로자나교육';
   }
 
   function eduFromUrl() {
