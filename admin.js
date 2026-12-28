@@ -141,6 +141,7 @@
     A.user = null;
     els.adminTop.hidden = true; els.staffView.hidden = true; els.loginView.hidden = false;
     document.body.classList.remove('admin-staff-on');
+    updateFaviconBadge(0);
     var hint = $('loginHint');
     if (B.serverLabel() === '체험 모드') {
       hint.innerHTML = '체험 안내: <b>admin</b> / <b>temple1234</b> — 실제 사용 전에 비밀번호를 바꿔 주세요. (직원 계정 예시: staff1 / temple1234)';
@@ -292,7 +293,7 @@
     var org = (A.settings && A.settings.orgName) || '비로자나국제선원';
     $('admOrg').textContent = '비로자나 교육신청앱';
     var subEl = $('admOrgSub'); if (subEl) subEl.textContent = org;
-    document.title = '비로자나교육 관리';
+    updateFaviconBadge(pendingRefundCount());
     if (A.user) {
       $('stUserName').textContent = A.user.name + ' (' + A.user.id + ')';
       $('stUserRole').textContent = A.user.role;
@@ -327,10 +328,81 @@
     return A.cancels.filter(function (c) { return c.status === '환불대기'; }).length;
   }
 
+  /* [v2.7] 환불 대기 건수 배지 — ① 파비콘 우상단 빨간 원+흰 숫자 합성 ② 탭 제목 '(N) 비로자나교육 관리'
+     ③ 홈 화면 설치 앱 배지(navigator.setAppBadge). 아이콘 로드 실패·캔버스 차단 시에도 앱 오류 없이 조용히 원본 유지 */
+  var FAVICON_ORIG = 'icons/favicon-64.png?v=20261228e';
+  var faviconImg = null, faviconReady = false, faviconBadge = 0;
+  function faviconLinks() {
+    return Array.prototype.slice.call(document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]'));
+  }
+  function rememberFaviconHrefs() {
+    faviconLinks().forEach(function (l) {
+      if (!l.hasAttribute('data-orig-href')) l.setAttribute('data-orig-href', l.getAttribute('href') || '');
+    });
+  }
+  function paintFaviconLinks(url) {
+    faviconLinks().forEach(function (l) { l.setAttribute('href', url); });
+  }
+  function restoreFaviconLinks() {
+    faviconLinks().forEach(function (l) {
+      var orig = l.getAttribute('data-orig-href');
+      if (orig) l.setAttribute('href', orig);
+    });
+  }
+  function drawFaviconBadge(count) {
+    if (!faviconReady) return;
+    try {
+      var c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      var ctx = c.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, 64, 64);
+      ctx.drawImage(faviconImg, 0, 0, 64, 64);
+      var label = count > 9 ? '9+' : String(count);
+      var r = 17, cx = 64 - r - 1, cy = r + 1;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#D32F2F'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 ' + (label.length > 1 ? 18 : 25) + 'px Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx, cy + 1);
+      paintFaviconLinks(c.toDataURL('image/png'));
+    } catch (e) { /* 캔버스 미지원 시 원본 아이콘 유지 */ }
+  }
+  function loadFaviconImage() {
+    if (faviconImg) return;
+    try {
+      faviconImg = new Image();
+      faviconImg.onload = function () { faviconReady = true; if (faviconBadge > 0) drawFaviconBadge(faviconBadge); };
+      faviconImg.onerror = function () { /* 로드 실패 시 배지 아이콘만 건너뜀 */ };
+      faviconImg.src = FAVICON_ORIG;
+    } catch (e) { faviconImg = null; }
+  }
+  function updateFaviconBadge(count) {
+    count = Math.max(0, parseInt(count, 10) || 0);
+    faviconBadge = count;
+    rememberFaviconHrefs();
+    if (count > 0) {
+      document.title = '(' + count + ') 비로자나교육 관리';
+      try {
+        if (navigator.setAppBadge) { var p = navigator.setAppBadge(count); if (p && p.catch) p.catch(function () {}); }
+      } catch (e1) { /* 무시 */ }
+      loadFaviconImage();
+      if (faviconReady) drawFaviconBadge(count);
+    } else {
+      document.title = '비로자나교육 관리';
+      try {
+        if (navigator.clearAppBadge) { var q = navigator.clearAppBadge(); if (q && q.catch) q.catch(function () {}); }
+      } catch (e2) { /* 무시 */ }
+      restoreFaviconLinks();
+    }
+  }
+
   function renderTabs() {
     var tabs = tabsFor();
     if (!tabs.some(function (t) { return t.id === A.tab; })) A.tab = 'dash';
     var pending = pendingRefundCount();
+    updateFaviconBadge(pending);
     els.tabs.innerHTML = tabs.map(function (t) {
       var on = A.tab === t.id;
       var badge = (t.id === 'cancel' && pending > 0) ? '<span class="tab__badge">' + pending + '</span>' : '';
@@ -1932,9 +2004,10 @@
       h += '<div class="poster-preview"><img src="' + esc(d.poster) + '" alt="포스터 미리보기"></div>';
     }
 
+    /* [v2.7] 저장·취소 한 줄 동일 너비 — flex: 1 1 0 */
     h += '<div class="form-actions" style="flex-direction:row;flex-wrap:wrap">' +
-      '<button type="button" class="btn btn--lg" id="eduSaveBtn" data-act="edu-save" style="flex:1 1 220px">' + (isNew ? '새 교육 저장' : '저장') + '</button>' +
-      '<button type="button" class="btn btn--ghost btn--lg" data-act="edu-reset" style="flex:0 1 auto">취소</button>' +
+      '<button type="button" class="btn btn--lg" id="eduSaveBtn" data-act="edu-save" style="flex:1 1 0">' + (isNew ? '새 교육 저장' : '저장') + '</button>' +
+      '<button type="button" class="btn btn--ghost btn--lg" data-act="edu-reset" style="flex:1 1 0">취소</button>' +
     '</div>';
     h += '</form>';
     h += '</div>';

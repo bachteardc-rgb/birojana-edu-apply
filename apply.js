@@ -1251,7 +1251,7 @@
 
     /* ---- 신청 내용 ---- */
     h += '<div class="form-sec-head">신청 내용</div>';
-    h += '<div class="field"><label for="f_reason">이번 &lt;조사선과 마음수행&gt;을 통해 얻고 싶은 본인의 목표점은? <span class="opt">선택</span></label><textarea class="textarea" id="f_reason" maxlength="2000" placeholder="예: 조사선의 가르침을 일상 수행에 어떻게 적용할지 배우고 싶습니다."></textarea><p class="field-error" id="err_reason" hidden></p></div>';
+    h += '<div class="field"><label for="f_reason">이번 &lt;조사선과 마음수행&gt;을 통해 얻고 싶은 본인의 목표점은? <span class="req">필수</span></label><textarea class="textarea" id="f_reason" maxlength="2000" aria-required="true" placeholder="예: 조사선의 가르침을 일상 수행에 어떻게 적용할지 배우고 싶습니다."></textarea><p class="field-error" id="err_reason" hidden></p></div>';
     h += '<div class="field"><label for="f_question">강사님께 질문 <span class="opt">선택</span></label><textarea class="textarea" id="f_question" maxlength="2000" placeholder="강사님께 묻고 싶은 점이 있으면 적어 주세요."></textarea></div>';
 
     if (otherQs.length) {
@@ -1668,8 +1668,9 @@
 
     /* [v2.6] 주소 입력칸 제거 — 기존 DB의 extra.address 값은 보관만 하고 새로 받지 않는다 */
 
-    /* 수행이력서 1안(외전·내전·명상·참선수행)과 목표점은 선택 — 비워 두어도 제출 통과 */
+    /* [v2.7] 수행이력서 1안(외전·내전·명상·참선수행)은 선택, 목표점(교육 신청 이유)은 필수 — 비우면 제출 차단 */
     var reason = val('f_reason').trim();
+    if (!reason) bad('reason', 'f_reason', '목표점(교육 신청 이유)을 입력해 주세요.');
 
     var eduOutside = readHistRows(form, 'eduOutside');
     var eduInside = readHistRows(form, 'eduInside');

@@ -1779,7 +1779,7 @@ html.contrast { --btn-bg: #FFFFFF; --btn-on: #7A1F2B; }
 /* 1) 누르기 전 — 흰색 바탕 하나로 통일 */
 .btn, .btn--ghost, .btn--soft, .btn--green, .btn--rose-soft, .btn--amber, .btn--gray,
 .btn.copy-btn, .loc-btn, .loc-btn--rose, .cta-bar__btn, .wait-act, .wait-act--contact,
-.tog, .chip, .stat-card, .stat-card--green, .stat-card--rose, .stat-card--amber, .stat-card--gray, .stat-card--slate,
+.tog, .chip,
 .alert-banner, .copy-big, .hist-add, .hist-del, .lodging-num,
 .seg__btn, .comfort__contrast, .navbtn {
   background: var(--btn-bg) !important;
@@ -1809,7 +1809,6 @@ html.contrast { --btn-bg: #FFFFFF; --btn-on: #7A1F2B; }
 .wait-act--contact:hover:not(:disabled), .wait-act--contact:active:not(:disabled),
 .tog:hover:not(:disabled), .tog:active:not(:disabled),
 .chip:hover, .chip:active,
-.stat-card:hover, .stat-card:active,
 .alert-banner:hover, .alert-banner:active,
 .copy-big:hover, .copy-big:active,
 .hist-add:hover, .hist-add:active, .hist-del:hover, .hist-del:active,
@@ -1831,6 +1830,88 @@ html.contrast { --btn-bg: #FFFFFF; --btn-on: #7A1F2B; }
   opacity: 1 !important;
   filter: none !important;
 }
-html.contrast .btn, html.contrast .tog, html.contrast .chip, html.contrast .stat-card, html.contrast .alert-banner,
+html.contrast .btn, html.contrast .tog, html.contrast .chip, html.contrast .alert-banner,
 html.contrast .copy-big, html.contrast .hist-add, html.contrast .hist-del, html.contrast .loc-btn, html.contrast .lodging-num,
 html.contrast .seg__btn, html.contrast .comfort__contrast, html.contrast .navbtn { border-color: var(--line) !important; }
+
+/* ==========================================================================
+   [v2.7] 한 줄에 들어간 버튼·메뉴는 모두 같은 너비 — 액션 줄·탭 바 균등 분할
+     · 원칙: 한 줄 = 같은 크기 (grid-auto-columns: minmax(0, 1fr) /
+       grid-template-columns: repeat(N, minmax(0, 1fr)))
+     · 명단 카드 [입금확인][미납][상세] · [입금확인][미확인][상세] = 정확히 3등분
+     · 글자 잘림·줄바꿈 0: white-space: nowrap, 360·390px 100/125/150% 실측
+   ========================================================================== */
+
+/* 1) 관리자 명단·입금 카드 하단 — 입금 상태 2버튼(2칸 차지) + 상세(1칸) = 3칸 동일 너비 */
+.data-card__actions { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: stretch; }
+.data-card__actions:has(> .tog-group) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.data-card__actions:has(> .tog-group) > .tog-group { grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.data-card__actions .tog,
+.data-card__actions .btn { width: 100%; min-width: 0; min-height: 52px; padding: 8px 6px; font-size: 0.92rem; line-height: 1.25; white-space: nowrap; }
+
+/* 2) PC 명단 표 안 — [입금확인][미납][상세] 3칸 동일 너비 */
+.tbl .cell-actions { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: stretch; }
+.tbl .cell-actions:has(> .tog-group) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tbl .cell-actions:has(> .tog-group) > .tog-group { grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.tbl .cell-actions .tog { min-height: 44px; padding: 6px 4px; font-size: 0.86rem; white-space: nowrap; }
+.tbl .cell-actions .btn { padding: 8px 4px; font-size: 0.9rem; white-space: nowrap; }
+
+/* 3) 상단 고정 섹션 탭 바(안내·강사·입금·신청·조회·취소) — 한 줄 5칸 동일 너비 */
+.sec-tabs__inner { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; justify-content: stretch; }
+.sec-tab { width: 100%; min-width: 0; }
+@media (max-width: 760px) {
+  .sec-tab { position: relative; padding: 0 2px; }
+  html[data-font="125"] .sec-tab, html[data-font="150"] .sec-tab { padding: 0 2px; font-size: 16px; }
+  /* 내 신청 개수 배지는 흐름에서 빼서 모서리 위에 띄운다 — 칸 너비가 줄어도 '조회·취소' 글자를 밀지 않음 */
+  .sec-tab__count { position: absolute; top: 0; right: 0; min-width: 1.2em; height: 1.2em; padding: 0 3px; font-size: 0.72rem; }
+}
+@media (max-width: 380px) {
+  .sec-tab { font-size: 0.88rem; padding: 0 1px; }
+  html[data-font="125"] .sec-tab, html[data-font="150"] .sec-tab { font-size: 15px; padding: 0 1px; }
+}
+
+/* 4) 글자 크기 선택(보통·큰·아주 큰) — 한 줄 3칸 동일 너비 */
+.seg__btn { flex: 1 1 0; min-width: 0; }
+.comfort .seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.admin-top__tools .seg__btn { flex: 1 1 0; }
+
+/* 8) 목록 필터 칩 — 한 줄에 같은 너비 (모바일 4칸, 큰 글씨 3칸) */
+.chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.chips .chip { width: 100%; min-width: 0; padding: 8px 4px; white-space: nowrap; }
+@media (max-width: 760px) {
+  html[data-font="125"] .chips, html[data-font="150"] .chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* 5) 취소·환불 카드 · 내 신청 카드 · 신청 완료 화면 버튼 줄 — 동일 너비 */
+.cancel-actions,
+.my-card__actions,
+.done-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.cancel-actions .btn,
+.my-card__actions .btn,
+.done-actions .btn { width: 100%; min-width: 0; padding: 10px 8px; }
+.cancel-actions .btn, .my-card__actions .btn { white-space: nowrap; }
+html[data-font="125"] .my-card__actions,
+html[data-font="150"] .my-card__actions { grid-auto-flow: row; }
+
+/* 6) 계정 설정 버튼 줄 — PC 3칸 동일 너비, 모바일은 한 줄에 하나씩(전체 너비) */
+.account-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.account-actions .btn { width: 100%; min-width: 0; padding: 8px 6px; }
+@media (max-width: 760px) { .account-actions { grid-template-columns: 1fr; } }
+
+/* 7) 계정 목록 [수정][초기화][중지] — 동일 너비 */
+.acc-row__actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+
+/* 9) PC 관리자 상단 탭 8칸 — 한 줄 동일 너비 */
+.tabs.admin-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.tabs.admin-tabs .tab { width: 100%; min-width: 0; justify-content: center; }
+
+/* 10) PC 상세 모달 버튼 줄 — 한 줄 동일 너비 (모바일은 기존 2칸 그리드 유지) */
+@media (min-width: 761px) {
+  .modal__actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-content: stretch; gap: 8px; }
+  .modal__actions .btn { width: 100%; padding: 10px 8px; }
+}
+
+/* 11) PC 명단 표 — 글자가 커져도 3분할 버튼이 찌그러지지 않게 표 칸을 최소 max-content 로 */
+@media (min-width: 761px) {
+  .tbl .cell-actions:has(> .tog-group) { min-width: max-content; }
+}
